@@ -34,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject
         ConfigClassifier classifier,
         BackupService backupService,
         SyncService syncService,
+        ScreenshotManagerViewModel screenshotManager,
         IBackupProfileHostApi? profileHostApi = null)
     {
         _paths = paths;
@@ -43,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject
         _classifier = classifier;
         _backupService = backupService;
         _syncService = syncService;
+        ScreenshotManager = screenshotManager;
         _profileHostApi = profileHostApi ?? new DialogBackupProfileHostApi();
         SelectedSaveKind = SaveKind.CharacterSpecific;
         SelectedSectOption = SectCatalog.Default;
@@ -59,6 +61,8 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<SlotViewModel> FavoriteSlots { get; } = new();
     public ObservableCollection<string> ScanRoots { get; } = new();
     public ObservableCollection<string> SyncConflicts { get; } = new();
+
+    public ScreenshotManagerViewModel ScreenshotManager { get; }
 
     [ObservableProperty]
     private ProfileRecord? selectedProfile;
@@ -127,6 +131,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshRecentBackups();
         RefreshLogs();
         ScanGamePaths();
+        ScreenshotManager.Initialize(GamePath);
     }
 
     public void SaveAndDispose(double? windowWidth = null, double? windowHeight = null)
@@ -253,6 +258,7 @@ public sealed partial class MainViewModel : ObservableObject
         _settingsService.Settings.GamePath = GamePath;
         _settingsService.Save();
         ScanCharacters();
+        ScreenshotManager.UpdateGamePath(GamePath);
     }
 
     [RelayCommand]
@@ -292,6 +298,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         ScanCharacters();
+        ScreenshotManager.UpdateGamePath(GamePath);
     }
 
     [RelayCommand]
@@ -361,7 +368,8 @@ public sealed partial class MainViewModel : ObservableObject
                 modules,
                 string.IsNullOrWhiteSpace(SectTagDraft) ? null : SectTagDraft,
                 SelectedSectOption?.Color,
-                NoteDraft));
+                NoteDraft,
+                ScreenshotManager.GetBackupFiles()));
             StatusMessage = "备份完成。";
             BuildSlotGrid();
             RefreshRecentBackups();

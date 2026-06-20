@@ -44,11 +44,14 @@ public sealed class BackupService
         IEnumerable<ConfigModule> selectedModules,
         string? sectTag,
         string? sectColor,
-        string note)
+        string note,
+        IEnumerable<string>? screenshotFiles = null)
     {
         var modules = selectedModules.Distinct().ToArray();
+        var screenshots = screenshotFiles?.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            ?? Array.Empty<string>();
         var slot = _repository.UpsertSlot(profile.Id, slotNumber, slotName, kind, source.Key, sectTag, sectColor);
-        var packagePath = CreatePackage(profile, slot, kind, source.CharacterPath, source.Key, sectTag, sectColor, modules, note, _paths.BackupDirectory);
+        var packagePath = CreatePackage(profile, slot, kind, source.CharacterPath, source.Key, sectTag, sectColor, modules, note, _paths.BackupDirectory, screenshots);
         var manifest = ReadManifest(packagePath);
         var record = new BackupVersionRecord(
             0,
@@ -58,7 +61,7 @@ public sealed class BackupService
             packagePath,
             source.CharacterPath,
             note ?? string.Empty,
-            string.Join(", ", modules.Select(GetModuleName)),
+            string.Join(", ", modules.Select(GetModuleName).Concat(screenshots.Length > 0 ? [$"截图 {screenshots.Length} 张"] : Array.Empty<string>())),
             manifest.ContainsDump,
             DateTime.Now);
         _repository.AddBackupVersion(record);
@@ -228,7 +231,8 @@ public sealed class BackupService
         string? sectColor,
         IReadOnlyCollection<ConfigModule> modules,
         string? note,
-        string outputRoot)
+        string outputRoot,
+        IReadOnlyCollection<string>? screenshotFiles = null)
     {
         if (!Directory.Exists(sourcePath))
         {
@@ -242,6 +246,7 @@ public sealed class BackupService
         var packagePath = Path.Combine(outputRoot, fileName);
         var files = EnumerateIncludedFiles(sourcePath, modules).ToList();
         var entries = new List<BackupFileEntry>();
+        var screenshotEntries = new List<string>();
 
         using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Create))
         {
@@ -285,6 +290,19 @@ public sealed class BackupService
                 }
             }
 
+            var screenshotIndex = 0;
+            foreach (var screenshot in screenshotFiles ?? Array.Empty<string>())
+            {
+                if (!File.Exists(screenshot))
+                {
+                    continue;
+                }
+
+                var entryPath = $"screenshots/{++screenshotIndex:000}-{MakeSafeName(Path.GetFileName(screenshot))}";
+                archive.CreateEntryFromFile(screenshot, entryPath, CompressionLevel.Optimal);
+                screenshotEntries.Add(entryPath);
+            }
+
             var manifest = new BackupManifest(
                 "剑3备份器",
                 typeof(BackupService).Assembly.GetName().Version?.ToString() ?? "0.1.0",
@@ -303,7 +321,8 @@ public sealed class BackupService
                 Enum.GetValues(typeof(ConfigModule)).Cast<ConfigModule>().Except(modules).ToArray(),
                 entries.Any(entry => entry.Module == ConfigModule.FullDump),
                 entries,
-                note ?? string.Empty);
+                note ?? string.Empty,
+                screenshotEntries);
 
             var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
             using var writer = new StreamWriter(manifestEntry.Open());

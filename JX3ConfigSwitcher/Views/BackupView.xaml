@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="JX3ConfigSwitcher.Views.BackupView"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:JX3ConfigSwitcher.Views"
         Foreground="#E8EEF8"
         FontFamily="Microsoft YaHei UI, Segoe UI, Arial"
         TextOptions.TextFormattingMode="Ideal"
@@ -900,6 +901,10 @@
                         </DockPanel>
                     </Border>
                 </Grid>
+            </TabItem>
+
+            <TabItem Header="截图管理">
+                <local:ScreenshotManagerView DataContext="{Binding ScreenshotManager}"/>
             </TabItem>
         </TabControl>
 

@@ -99,7 +99,8 @@ public sealed record BackupManifest(
     IReadOnlyList<ConfigModule> ExcludedModules,
     bool ContainsDump,
     IReadOnlyList<BackupFileEntry> Files,
-    string Note);
+    string Note,
+    IReadOnlyList<string>? ScreenshotFiles = null);
 
 public sealed record ModuleChoice(
     ConfigModule Module,

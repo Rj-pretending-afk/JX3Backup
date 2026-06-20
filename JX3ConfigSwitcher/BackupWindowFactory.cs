@@ -46,7 +46,8 @@ public static class BackupWindowFactory
         var skillPlacementService = new SkillPlacementService(cndkLuaFile);
         var backupService = new BackupService(paths, repository, classifier, processGuard, skillPlacementService);
         var syncService = new SyncService(repository);
-        var viewModel = new MainViewModel(paths, settings, repository, scanner, classifier, backupService, syncService, profileHostApi);
+        var screenshotManager = new ScreenshotManagerViewModel(settings);
+        var viewModel = new MainViewModel(paths, settings, repository, scanner, classifier, backupService, syncService, screenshotManager, profileHostApi);
         viewModel.Initialize();
         return viewModel;
     }

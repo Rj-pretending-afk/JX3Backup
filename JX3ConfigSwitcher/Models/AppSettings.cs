@@ -9,4 +9,7 @@ public sealed class AppSettings
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 820;
     public string LogLevel { get; set; } = "Info";
+    public string? ScreenshotDirectory { get; set; }
+    public bool IncludeScreenshotsInBackups { get; set; }
+    public int ScreenshotBackupCount { get; set; } = 20;
 }

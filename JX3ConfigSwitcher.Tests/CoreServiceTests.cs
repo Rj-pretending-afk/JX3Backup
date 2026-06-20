@@ -1,6 +1,7 @@
 using JX3ConfigSwitcher.Models;
 using JX3ConfigSwitcher.Services;
 using Microsoft.Data.Sqlite;
+using System.IO.Compression;
 
 namespace JX3ConfigSwitcher.Tests;
 
@@ -472,6 +473,42 @@ public sealed class CoreServiceTests
             version.Kind == SaveKind.AutoSnapshot
             && version.SlotNumber == 0
             && version.SourcePath == targetPath);
+    }
+
+    [Fact]
+    public void Manual_Backup_Can_Include_Screenshot_Attachments()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+        var sourcePath = Path.Combine(temp.Root, "source");
+        var screenshotPath = Path.Combine(temp.Root, "screens", "jx3-shot.png");
+        Directory.CreateDirectory(sourcePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(screenshotPath)!);
+        File.WriteAllText(Path.Combine(sourcePath, "ui_layout.ini"), "ui");
+        File.WriteAllBytes(screenshotPath, [1, 2, 3, 4]);
+        var source = new CharacterConfig("acc", "server", "role", sourcePath, Array.Empty<string>());
+
+        var backup = backupService.CreateBackup(
+            profile,
+            4,
+            "含截图",
+            SaveKind.CharacterSpecific,
+            source,
+            [ConfigModule.UiLayout],
+            null,
+            null,
+            "screenshot attachment",
+            [screenshotPath]);
+
+        var manifest = backupService.ReadManifest(backup.PackagePath);
+        var screenshotEntry = Assert.Single(manifest.ScreenshotFiles!);
+        using var archive = ZipFile.OpenRead(backup.PackagePath);
+
+        Assert.StartsWith("screenshots/", screenshotEntry);
+        Assert.NotNull(archive.GetEntry(screenshotEntry));
+        Assert.Contains("截图 1 张", backup.ModuleSummary);
     }
 
     [Fact]
