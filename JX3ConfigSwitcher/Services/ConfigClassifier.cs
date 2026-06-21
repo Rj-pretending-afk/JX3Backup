@@ -40,6 +40,11 @@ public sealed class ConfigClassifier
             return ConfigModule.FullDump;
         }
 
+        if (fileName == "custom.dat")
+        {
+            return ConfigModule.Macros;
+        }
+
         if ((normalized.Contains("/userpreferences/") || normalized.StartsWith("userpreferences/"))
             && fileName.EndsWith(".dump", StringComparison.OrdinalIgnoreCase))
         {

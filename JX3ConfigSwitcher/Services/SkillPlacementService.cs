@@ -49,8 +49,20 @@ public sealed class SkillPlacementService
 
         var text = _cndkLuaFile.ReadPayloadText(path);
         var merged = MergeEntries(text, snapshot.Entries);
-        _cndkLuaFile.WritePayloadText(path, merged);
-        _cndkLuaFile.ValidateHeader(path);
+        var tempPath = path + $".actionbar-{Guid.NewGuid():N}.tmp";
+        try
+        {
+            _cndkLuaFile.WritePayloadText(tempPath, merged);
+            _cndkLuaFile.ValidateHeader(tempPath);
+            File.Move(tempPath, path, true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
     }
 
     public string Serialize(SkillPlacementSnapshot snapshot)

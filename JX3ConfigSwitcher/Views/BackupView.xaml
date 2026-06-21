@@ -906,6 +906,10 @@
             <TabItem Header="截图管理">
                 <local:ScreenshotManagerView DataContext="{Binding ScreenshotManager}"/>
             </TabItem>
+
+            <TabItem Header="宏 / 动作栏">
+                <local:MacroPresetManagerView DataContext="{Binding MacroPresetManager}"/>
+            </TabItem>
         </TabControl>
 
         <Border Grid.Row="1"

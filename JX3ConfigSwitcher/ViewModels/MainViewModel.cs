@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
         BackupService backupService,
         SyncService syncService,
         ScreenshotManagerViewModel screenshotManager,
+        MacroPresetManagerViewModel macroPresetManager,
         IBackupProfileHostApi? profileHostApi = null)
     {
         _paths = paths;
@@ -45,6 +46,7 @@ public sealed partial class MainViewModel : ObservableObject
         _backupService = backupService;
         _syncService = syncService;
         ScreenshotManager = screenshotManager;
+        MacroPresetManager = macroPresetManager;
         _profileHostApi = profileHostApi ?? new DialogBackupProfileHostApi();
         SelectedSaveKind = SaveKind.CharacterSpecific;
         SelectedSectOption = SectCatalog.Default;
@@ -63,6 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<string> SyncConflicts { get; } = new();
 
     public ScreenshotManagerViewModel ScreenshotManager { get; }
+    public MacroPresetManagerViewModel MacroPresetManager { get; }
 
     [ObservableProperty]
     private ProfileRecord? selectedProfile;
@@ -342,6 +345,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedCharacter = Characters.FirstOrDefault(character => string.Equals(character.Key, selectedKey, StringComparison.OrdinalIgnoreCase))
             ?? Characters.FirstOrDefault();
         CrossSourceCharacter = null;
+        MacroPresetManager.SetContext(SelectedProfile, Characters);
     }
 
     [RelayCommand]

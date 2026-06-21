@@ -8,6 +8,72 @@ namespace JX3ConfigSwitcher.Tests;
 
 public sealed class CoreServiceTests
 {
+    [Fact]
+    public void GameMacroService_Extracts_And_Merges_Only_GMacro()
+    {
+        const string sourceValue = "{{szName=\"brace\",nIcon=1,szDesc=\"\",szMacro=\"/cast {skill}\\\"quoted\\\"\"}}";
+        var source = $"return {{{{k=\"Other\",v={{x=1}}}},{{k=\"g_Macro\",v={sourceValue}}}}}";
+        const string target = "return {{k=\"Other\",v={x=9}},{k=\"g_Macro\",v={{szName=\"old\",szMacro=\"/cast old\"}}},{k=\"Tail\",v=true}}";
+
+        var extracted = GameMacroService.ExtractMacroValue(source);
+        var merged = GameMacroService.MergeMacroValue(target, extracted);
+
+        Assert.Equal(sourceValue, extracted);
+        Assert.Contains("{k=\"Other\",v={x=9}}", merged);
+        Assert.Contains("{k=\"Tail\",v=true}", merged);
+        Assert.Contains($"{{k=\"g_Macro\",v={sourceValue}}}", merged);
+        Assert.DoesNotContain("/cast old", merged);
+    }
+
+    [Fact]
+    public void GameMacroService_Restores_CustomDat_Atomically_With_Valid_Cndk_Header()
+    {
+        using var temp = new TempWorkspace();
+        var source = Path.Combine(temp.Root, "source");
+        var target = Path.Combine(temp.Root, "target");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(target);
+        var cndk = new CndkLuaFile();
+        cndk.WritePayloadText(
+            Path.Combine(source, "custom.dat"),
+            "return {{k=\"g_Macro\",v={{szName=\"one\",nIcon=2,szDesc=\"\",szMacro=\"/cast test\"}}}}}");
+        cndk.WritePayloadText(
+            Path.Combine(target, "custom.dat"),
+            "return {{k=\"TargetOnly\",v=42}}");
+        var service = new GameMacroService(cndk);
+
+        var snapshot = service.ExtractFromCharacter(source);
+        service.RestoreToCharacter(target, snapshot);
+
+        var targetPath = Path.Combine(target, "custom.dat");
+        cndk.ValidateHeader(targetPath);
+        var restored = cndk.ReadPayloadText(targetPath);
+        Assert.Equal(1, snapshot.MacroCount);
+        Assert.Contains("{k=\"TargetOnly\",v=42}", restored);
+        Assert.Contains("{k=\"g_Macro\",v={{szName=\"one\"", restored);
+        Assert.Empty(Directory.EnumerateFiles(target, "*.tmp"));
+    }
+
+    [Fact]
+    public void MacroPresetStore_Isolates_Profiles()
+    {
+        using var temp = new TempWorkspace();
+        var store = new MacroPresetStore(new PortablePaths(temp.Root));
+        var first = new MacroPresetRecord(
+            1, Guid.NewGuid(), 1, "少林", "少林 / 易筋经", "#F59E0B", "a/s/r",
+            true, false, new GameMacroSnapshot(1, DateTime.Now, "e30=", 0), null, DateTime.Now);
+        var second = first with { Id = Guid.NewGuid(), ProfileId = 2, Name = "万花" };
+
+        store.Save(first);
+        store.Save(second);
+
+        Assert.Equal(first.Id, Assert.Single(store.Load(1)).Id);
+        Assert.Equal(second.Id, Assert.Single(store.Load(2)).Id);
+        store.Delete(first);
+        Assert.Empty(store.Load(1));
+        Assert.Single(store.Load(2));
+    }
+
     [Theory]
     [InlineData("bin", "zhcn", "ScreenShot")]
     [InlineData("bin", "zh", "DCIM")]
@@ -134,6 +200,7 @@ public sealed class CoreServiceTests
 
         Assert.Equal(ConfigModule.FullDump, classifier.Classify("userpreferences.jx3dat"));
         Assert.Equal(ConfigModule.FullDump, classifier.Classify("userpreferencesasync.jx3dat"));
+        Assert.Equal(ConfigModule.Macros, classifier.Classify("custom.dat"));
     }
 
     [Fact]
@@ -394,6 +461,7 @@ public sealed class CoreServiceTests
         File.WriteAllText(Path.Combine(sourcePath, "macro.txt"), "macro");
         File.WriteAllText(Path.Combine(sourcePath, "userpreferences", "role.dump"), "dump");
         cndk.WritePayloadText(Path.Combine(sourcePath, "userpreferences.jx3dat"), "return {[\"ActionBar1_Page1/1\"]={5,9005}}");
+        cndk.WritePayloadText(Path.Combine(sourcePath, "custom.dat"), "return {{k=\"g_Macro\",v={{szName=\"source\",szMacro=\"/cast source\"}}}}}");
 
         var source = new CharacterConfig("acc", "server", "sourceRole", sourcePath, Array.Empty<string>());
         var target = new CharacterConfig("acc", "server", "targetRole", targetPath, Array.Empty<string>());
@@ -414,6 +482,7 @@ public sealed class CoreServiceTests
         Assert.DoesNotContain(manifest.Files, file => file.Module == ConfigModule.Macros);
         Assert.DoesNotContain(manifest.Files, file => file.Module == ConfigModule.FullDump);
         Assert.DoesNotContain(manifest.Files, file => file.RelativePath == "userpreferences.jx3dat");
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath == "custom.dat");
 
         backupService.RestoreBackup(backup.PackagePath, target, new[] { ConfigModule.UiLayout, ConfigModule.KeyBindings, ConfigModule.DisplayChatAddon });
 
@@ -423,6 +492,41 @@ public sealed class CoreServiceTests
         Assert.False(File.Exists(Path.Combine(targetPath, "macro.txt")));
         Assert.False(File.Exists(Path.Combine(targetPath, "userpreferences.jx3dat")));
         Assert.False(File.Exists(Path.Combine(targetPath, "userpreferences", "role.dump")));
+        Assert.False(File.Exists(Path.Combine(targetPath, "custom.dat")));
+    }
+
+    [Fact]
+    public void Backup_And_Restore_Macros_Only_Merges_GMacro()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+        var cndk = new CndkLuaFile();
+        var sourcePath = Path.Combine(temp.Root, "macro-source");
+        var targetPath = Path.Combine(temp.Root, "macro-target");
+        Directory.CreateDirectory(sourcePath);
+        Directory.CreateDirectory(targetPath);
+        cndk.WritePayloadText(Path.Combine(sourcePath, "custom.dat"),
+            "return {{k=\"SourceOnly\",v=1},{k=\"g_Macro\",v={{szName=\"source\",szMacro=\"/cast source\"}}}}}");
+        cndk.WritePayloadText(Path.Combine(targetPath, "custom.dat"),
+            "return {{k=\"TargetOnly\",v=9},{k=\"g_Macro\",v={{szName=\"target\",szMacro=\"/cast target\"}}}}}");
+        var source = new CharacterConfig("acc", "server", "source", sourcePath, Array.Empty<string>());
+        var target = new CharacterConfig("acc", "server", "target", targetPath, Array.Empty<string>());
+
+        var backup = backupService.CreateBackup(
+            profile, 1, "macro", SaveKind.CharacterSpecific, source,
+            new[] { ConfigModule.Macros }, "少林 / 易筋经", "#F59E0B", "macro only");
+        var manifest = backupService.ReadManifest(backup.PackagePath);
+        backupService.RestoreBackup(backup.PackagePath, target, new[] { ConfigModule.Macros });
+
+        var restored = cndk.ReadPayloadText(Path.Combine(targetPath, "custom.dat"));
+        Assert.Contains(manifest.Files, file => file.RelativePath == "special/macros.json");
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath == "custom.dat");
+        Assert.Contains("{k=\"TargetOnly\",v=9}", restored);
+        Assert.DoesNotContain("SourceOnly", restored);
+        Assert.Contains("/cast source", restored);
+        Assert.DoesNotContain("/cast target", restored);
     }
 
     [Fact]
@@ -578,7 +682,8 @@ public sealed class CoreServiceTests
             repository,
             new ConfigClassifier(),
             new GameProcessGuard(() => false),
-            new SkillPlacementService(cndk));
+            new SkillPlacementService(cndk),
+            new GameMacroService(cndk));
     }
 
     private static ProfileRepository CreateRepository(string root)

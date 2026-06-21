@@ -27,6 +27,8 @@ JX3BackupSwitcher-win-x64-self-contained.zip
 - 恢复、覆盖、删除等危险操作前自动给目标角色创建快照。
 - 通用档默认不包含宏、技能/动作按钮、完整 dump，尽量避免覆盖角色技能栏。
 - 技能/动作按钮模块会解析 `userpreferences.jx3dat` 里的 `ActionBar...` 条目，保存为独立快照；恢复时只合并技能摆放，不整文件覆盖。
+- 宏模块会精确抽取 `custom.dat` 里的 `g_Macro`，恢复时不覆盖其它角色设置。
+- 内置按 Profile 和门派/心法隔离的宏/动作栏预设管理。
 - 内置截图管理：缩略图浏览、复制、删除、资源管理器定位、前后切换、缩放、裁剪副本、全屏和幻灯片。
 - 保存档可以选择附带截图，默认只收录最新 20 张，数量可在截图管理页调整。
 - 支持 OneDrive、Google Drive、坚果云等网盘的本地同步文件夹。
@@ -73,6 +75,16 @@ JX3BackupSwitcher-win-x64-self-contained.zip
 5. 重新写入 CNDK 头、长度和 CRC32。
 
 建议只在同职业、同心法或高度相似的技能栏布局之间使用这个模块。目标角色需要至少登录过一次并生成 `userpreferences.jx3dat`。
+
+## 宏 / 动作栏预设
+
+第四个标签页可以按 Profile 和门派/心法保存独立预设：
+
+- 仅宏：只抽取 `custom.dat` 的 `g_Macro` Lua 表。
+- 仅技能/动作栏：只抽取 `userpreferences.jx3dat` 的 `ActionBar...` 项。
+- 组合预设：同时保存宏列表和动作栏，适合跨账号复制同门派布局。
+
+预设保存在 `data/macro-presets/<profile-id>/`。应用前会创建目标角色完整快照；宏和动作栏都是定向合并并重算 CNDK CRC，不整份覆盖目标的其它设置。游戏运行时禁止应用。
 
 ## 网盘备份
 

@@ -13,12 +13,14 @@ namespace JX3ConfigSwitcher.Services;
 public sealed class BackupService
 {
     private const string SkillPlacementEntryPath = "special/skill-placement.json";
+    private const string MacroEntryPath = "special/macros.json";
 
     private readonly PortablePaths _paths;
     private readonly ProfileRepository _repository;
     private readonly ConfigClassifier _classifier;
     private readonly GameProcessGuard _processGuard;
     private readonly SkillPlacementService _skillPlacementService;
+    private readonly GameMacroService _gameMacroService;
     private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
     public BackupService(
@@ -26,13 +28,15 @@ public sealed class BackupService
         ProfileRepository repository,
         ConfigClassifier classifier,
         GameProcessGuard processGuard,
-        SkillPlacementService skillPlacementService)
+        SkillPlacementService skillPlacementService,
+        GameMacroService gameMacroService)
     {
         _paths = paths;
         _repository = repository;
         _classifier = classifier;
         _processGuard = processGuard;
         _skillPlacementService = skillPlacementService;
+        _gameMacroService = gameMacroService;
     }
 
     public BackupVersionRecord CreateBackup(
@@ -136,6 +140,21 @@ public sealed class BackupService
             using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
             var snapshot = _skillPlacementService.Deserialize(reader.ReadToEnd());
             _skillPlacementService.RestoreToCharacter(target.CharacterPath, snapshot);
+        }
+
+        if (modules.Contains(ConfigModule.Macros))
+        {
+            var entry = archive.GetEntry(MacroEntryPath);
+            if (entry is not null)
+            {
+                using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                var snapshot = _gameMacroService.Deserialize(reader.ReadToEnd());
+                _gameMacroService.RestoreToCharacter(target.CharacterPath, snapshot);
+            }
+            else if (!manifest.Files.Any(file => file.Module == ConfigModule.Macros))
+            {
+                throw new InvalidDataException("备份包不包含宏数据。");
+            }
         }
 
         _repository.AddLog("Info", $"恢复备份到：{target.DisplayName}");
@@ -244,7 +263,7 @@ public sealed class BackupService
         var safeProfile = MakeSafeName(profile.Name);
         var fileName = $"{safeProfile}-slot{slot.SlotNumber:00}-{kind}-{timestamp}-{Guid.NewGuid():N}.zip";
         var packagePath = Path.Combine(outputRoot, fileName);
-        var files = EnumerateIncludedFiles(sourcePath, modules).ToList();
+        var files = EnumerateIncludedFiles(sourcePath, modules, kind).ToList();
         var entries = new List<BackupFileEntry>();
         var screenshotEntries = new List<string>();
 
@@ -290,6 +309,32 @@ public sealed class BackupService
                 }
             }
 
+            if (modules.Contains(ConfigModule.Macros))
+            {
+                try
+                {
+                    var snapshot = _gameMacroService.ExtractFromCharacter(sourcePath);
+                    var json = _gameMacroService.Serialize(snapshot);
+                    var bytes = Encoding.UTF8.GetBytes(json);
+                    var macroEntry = archive.CreateEntry(MacroEntryPath, CompressionLevel.Optimal);
+                    using (var stream = macroEntry.Open())
+                    {
+                        stream.Write(bytes, 0, bytes.Length);
+                    }
+
+                    entries.Add(new BackupFileEntry(
+                        MacroEntryPath,
+                        bytes.Length,
+                        ComputeSha256(bytes),
+                        ConfigModule.Macros,
+                        true));
+                }
+                catch (Exception) when (kind is SaveKind.AutoSnapshot)
+                {
+                    _repository.AddLog("Warn", "自动快照未能抽取独立宏；已继续保存其它配置。");
+                }
+            }
+
             var screenshotIndex = 0;
             foreach (var screenshot in screenshotFiles ?? Array.Empty<string>())
             {
@@ -332,12 +377,19 @@ public sealed class BackupService
         return packagePath;
     }
 
-    private IEnumerable<string> EnumerateIncludedFiles(string sourcePath, IReadOnlyCollection<ConfigModule> modules)
+    private IEnumerable<string> EnumerateIncludedFiles(string sourcePath, IReadOnlyCollection<ConfigModule> modules, SaveKind kind)
     {
         foreach (var file in Directory.EnumerateFiles(sourcePath, "*.*", SearchOption.AllDirectories))
         {
             var relativePath = Path.GetRelativePath(sourcePath, file);
             var module = _classifier.Classify(relativePath);
+            if (module == ConfigModule.Macros
+                && Path.GetFileName(relativePath).Equals("custom.dat", StringComparison.OrdinalIgnoreCase)
+                && kind != SaveKind.AutoSnapshot)
+            {
+                continue;
+            }
+
             if (modules.Contains(module))
             {
                 yield return file;

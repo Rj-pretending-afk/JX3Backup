@@ -44,10 +44,18 @@ public static class BackupWindowFactory
         var processGuard = new GameProcessGuard();
         var cndkLuaFile = new CndkLuaFile();
         var skillPlacementService = new SkillPlacementService(cndkLuaFile);
-        var backupService = new BackupService(paths, repository, classifier, processGuard, skillPlacementService);
+        var gameMacroService = new GameMacroService(cndkLuaFile);
+        var backupService = new BackupService(paths, repository, classifier, processGuard, skillPlacementService, gameMacroService);
         var syncService = new SyncService(repository);
         var screenshotManager = new ScreenshotManagerViewModel(settings);
-        var viewModel = new MainViewModel(paths, settings, repository, scanner, classifier, backupService, syncService, screenshotManager, profileHostApi);
+        var macroPresetManager = new MacroPresetManagerViewModel(
+            new MacroPresetStore(paths),
+            gameMacroService,
+            skillPlacementService,
+            backupService,
+            processGuard,
+            repository);
+        var viewModel = new MainViewModel(paths, settings, repository, scanner, classifier, backupService, syncService, screenshotManager, macroPresetManager, profileHostApi);
         viewModel.Initialize();
         return viewModel;
     }
