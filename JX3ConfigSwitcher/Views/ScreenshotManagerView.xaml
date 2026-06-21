@@ -108,10 +108,13 @@
                     BorderThickness="1">
                 <Grid x:Name="PreviewViewport" ClipToBounds="True" PreviewMouseWheel="PreviewViewport_MouseWheel">
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                        <Grid x:Name="PreviewSurface" MinWidth="400" MinHeight="300">
+                        <Grid x:Name="PreviewSurface">
                             <Image x:Name="PreviewImage"
                                    Source="{Binding PreviewSource}"
                                    Stretch="Uniform"
+                                   MaxWidth="{Binding ActualWidth, ElementName=PreviewViewport}"
+                                   MaxHeight="{Binding ActualHeight, ElementName=PreviewViewport}"
+                                   Margin="8"
                                    RenderOptions.BitmapScalingMode="HighQuality">
                                 <Image.LayoutTransform>
                                     <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>
