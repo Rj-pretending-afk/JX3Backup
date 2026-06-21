@@ -39,9 +39,6 @@
                     <Separator Width="8" Opacity="0"/>
                     <Button Content="上一张" Command="{Binding PreviousCommand}" Style="{StaticResource ToolButton}"/>
                     <Button Content="下一张" Command="{Binding NextCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="-" Command="{Binding ZoomOutCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="+" Command="{Binding ZoomInCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="适应" Command="{Binding FitCommand}" Style="{StaticResource ToolButton}"/>
                     <Button Content="裁剪" Click="StartCrop_Click" Style="{StaticResource ToolButton}"/>
                     <Button Content="全屏" Click="Fullscreen_Click" Style="{StaticResource ToolButton}"/>
                     <Button x:Name="SlideshowButton" Content="幻灯片" Click="Slideshow_Click" Style="{StaticResource ToolButton}"/>
@@ -136,7 +133,39 @@
                         </Grid>
                     </ScrollViewer>
 
+                    <Border x:Name="ZoomToolbar"
+                            Panel.ZIndex="10"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Margin="0,0,0,18"
+                            Background="#B82A2A2A"
+                            BorderBrush="#806F6F6F"
+                            BorderThickness="1"
+                            Padding="6,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="-"
+                                    Command="{Binding ZoomOutCommand}"
+                                    Style="{StaticResource ToolButton}"
+                                    ToolTip="缩小"/>
+                            <TextBlock Text="{Binding Zoom, StringFormat={}{0:P0}}"
+                                       MinWidth="54"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextAlignment="Center"
+                                       Foreground="White"/>
+                            <Button Content="+"
+                                    Command="{Binding ZoomInCommand}"
+                                    Style="{StaticResource ToolButton}"
+                                    ToolTip="放大"/>
+                            <Button Content="适应"
+                                    Command="{Binding FitCommand}"
+                                    Style="{StaticResource ToolButton}"
+                                    ToolTip="适应窗口"/>
+                        </StackPanel>
+                    </Border>
+
                     <Border x:Name="CropToolbar"
+                            Panel.ZIndex="20"
                             Visibility="Collapsed"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Bottom"

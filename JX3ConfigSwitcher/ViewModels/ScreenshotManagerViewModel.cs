@@ -352,9 +352,16 @@ public sealed partial class ScreenshotManagerViewModel : ObservableObject
             Path.Combine(candidateRoot, "ScreenShot"),
             Path.Combine(candidateRoot, "Screenshots"),
             Path.Combine(candidateRoot, "screenshot"),
+            Path.Combine(candidateRoot, "bin", "zhcn", "ScreenShot"),
             Path.Combine(candidateRoot, "bin", "zhcn_hd", "ScreenShot"),
             Path.Combine(candidateRoot, "bin", "zhcn_hd", "Screenshots"),
-            Path.Combine(candidateRoot, "Game", "JX3", "bin", "zhcn_hd", "ScreenShot")
+            Path.Combine(candidateRoot, "bin", "zh", "DCIM"),
+            Path.Combine(candidateRoot, "Game", "JX3", "bin", "zhcn", "ScreenShot"),
+            Path.Combine(candidateRoot, "Game", "JX3", "bin", "zhcn_hd", "ScreenShot"),
+            Path.Combine(candidateRoot, "Game", "JX3", "bin", "zh", "DCIM"),
+            Path.Combine(candidateRoot, "SeasunGame", "Game", "JX3", "bin", "zhcn", "ScreenShot"),
+            Path.Combine(candidateRoot, "SeasunGame", "Game", "JX3", "bin", "zhcn_hd", "ScreenShot"),
+            Path.Combine(candidateRoot, "SeasunGame", "Game", "JX3", "bin", "zh", "DCIM")
         });
         return candidates
             .Where(Directory.Exists)

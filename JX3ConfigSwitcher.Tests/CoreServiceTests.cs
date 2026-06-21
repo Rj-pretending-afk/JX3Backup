@@ -1,5 +1,6 @@
 using JX3ConfigSwitcher.Models;
 using JX3ConfigSwitcher.Services;
+using JX3ConfigSwitcher.ViewModels;
 using Microsoft.Data.Sqlite;
 using System.IO.Compression;
 
@@ -7,6 +8,27 @@ namespace JX3ConfigSwitcher.Tests;
 
 public sealed class CoreServiceTests
 {
+    [Theory]
+    [InlineData("bin", "zhcn", "ScreenShot")]
+    [InlineData("bin", "zh", "DCIM")]
+    public void Screenshot_Manager_Auto_Detects_Jx3_Default_Folders(
+        string first,
+        string second,
+        string third)
+    {
+        using var temp = new TempWorkspace();
+        var gameRoot = Path.Combine(temp.Root, "JX3");
+        var screenshotPath = Path.Combine(gameRoot, first, second, third);
+        Directory.CreateDirectory(screenshotPath);
+        var settings = new SettingsService(new PortablePaths(temp.Root));
+        settings.Load();
+        var viewModel = new ScreenshotManagerViewModel(settings);
+
+        viewModel.Initialize(gameRoot);
+
+        Assert.Equal(screenshotPath, viewModel.ScreenshotDirectory);
+    }
+
     [Fact]
     public void Repository_Enforces_99_Slot_Limit()
     {

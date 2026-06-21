@@ -47,7 +47,7 @@ JX3BackupSwitcher-win-x64-self-contained.zip
 
 第三个“截图管理”标签页提供类似 Steam 截图管理器的本地操作：
 
-- 自动识别游戏附近的 `ScreenShot` / `Screenshots` 目录，也可手动选择。
+- 自动识别游戏附近的 `ScreenShot` / `Screenshots` 目录，并检查普通客户端 `JX3\bin\zhcn\ScreenShot`、高清客户端 `JX3\bin\zhcn_hd\ScreenShot` 和幻境云图 `JX3\bin\zh\DCIM`；也支持 `SeasunGame\Game\JX3` 安装层级和手动选择目录。
 - 左侧缩略图列表，中间高清预览。
 - 上一张、下一张、复制到剪贴板、删除、在资源管理器中定位。
 - 放大、缩小、适应窗口、框选裁剪并另存 PNG 副本。
