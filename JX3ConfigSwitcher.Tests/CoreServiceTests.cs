@@ -55,6 +55,28 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void GameMacroService_Parses_And_Rebuilds_Editable_Macros()
+    {
+        const string luaValue = "{{szName=\"one\",nIcon=2,szDesc=\"desc\",szMacro=\"/cast test\",extra=true},{szName=\"two\",szMacro=\"/cast second\"}}";
+
+        var entries = GameMacroService.ParseMacroEntries(luaValue);
+        var edited = entries.Select(entry => entry.Name == "one"
+            ? entry with { Name = "changed", Command = "/cast changed" }
+            : entry);
+        var rebuilt = GameMacroService.BuildMacroValue(edited);
+
+        Assert.Equal(2, entries.Count);
+        Assert.Equal("one", entries[0].Name);
+        Assert.Equal("desc", entries[0].Description);
+        Assert.Equal("/cast test", entries[0].Command);
+        Assert.Equal(2, entries[0].Icon);
+        Assert.Contains("extra=true", rebuilt);
+        Assert.Contains("szName=\"changed\"", rebuilt);
+        Assert.Contains("szMacro=\"/cast changed\"", rebuilt);
+        Assert.DoesNotContain("/cast test", rebuilt);
+    }
+
+    [Fact]
     public void MacroPresetStore_Isolates_Profiles()
     {
         using var temp = new TempWorkspace();

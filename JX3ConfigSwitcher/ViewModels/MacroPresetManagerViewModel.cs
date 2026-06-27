@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,6 +14,7 @@ namespace JX3ConfigSwitcher.ViewModels;
 
 public sealed partial class MacroPresetManagerViewModel : ObservableObject
 {
+    private const string MacroManualPath = @"C:\Users\R\Downloads\剑三宏命令完整参考手册.pdf";
     private readonly MacroPresetStore _store;
     private readonly GameMacroService _macroService;
     private readonly SkillPlacementService _skillPlacementService;
@@ -39,7 +42,16 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
     public ObservableCollection<CharacterConfig> Characters { get; } = new();
     public ObservableCollection<MacroPresetRecord> Presets { get; } = new();
+    public ObservableCollection<MacroEditorEntryViewModel> MacroEntries { get; } = new();
     public IReadOnlyList<SectOption> SectOptions => SectCatalog.All;
+    public IReadOnlyList<MacroRuleSection> MacroRules { get; } = new[]
+    {
+        new MacroRuleSection("技能释放", "常用写法是 /cast 技能名。宏只负责发出指令，仍受游戏内技能可用、公共调息、目标距离和资源限制影响。", "/cast 普渡四方"),
+        new MacroRuleSection("条件判断", "常见条件会写在技能前，用来限制目标、距离、状态、气血等场景。条件不满足时该行跳过，继续执行后续行。", "/cast [life<0.4] 守缺式"),
+        new MacroRuleSection("目标与焦点", "宏可以围绕目标、焦点、自己等对象组织逻辑。跨账号复制时要确认目标习惯一致，否则宏能保存但实战结果可能不同。", "/target player\n/cast 技能名"),
+        new MacroRuleSection("宏与动作栏", "宏内容存放在 custom.dat 的 g_Macro；技能摆放存放在 userpreferences.jx3dat 的 ActionBar。当前工具能分开保存和应用这两类数据。", "宏预设 + ActionBar 预设可以组合保存，也可以单独保存。"),
+        new MacroRuleSection("安全边界", "编辑器只修改已保存预设里的宏表，不直接写角色文件。点“自动备份并应用”时才写入目标角色，并且写入前会创建完整快照。", "先保存预设，再应用到目标角色。")
+    };
 
     [ObservableProperty]
     private CharacterConfig? sourceCharacter;
@@ -49,6 +61,9 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
     [ObservableProperty]
     private MacroPresetRecord? selectedPreset;
+
+    [ObservableProperty]
+    private MacroEditorEntryViewModel? selectedMacroEntry;
 
     [ObservableProperty]
     private SectOption? selectedSectOption;
@@ -64,6 +79,9 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
     [ObservableProperty]
     private string statusMessage = "选择来源角色创建门派宏/动作栏预设。";
+
+    [ObservableProperty]
+    private string macroEditorStatus = "选择一个包含宏的预设后可编辑。";
 
     public void SetContext(ProfileRecord? profile, IEnumerable<CharacterConfig> characters)
     {
@@ -109,6 +127,9 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     {
         if (value is null)
         {
+            MacroEntries.Clear();
+            SelectedMacroEntry = null;
+            MacroEditorStatus = "选择一个包含宏的预设后可编辑。";
             return;
         }
 
@@ -116,6 +137,7 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
             !string.Equals(character.Key, value.SourceCharacterKey, StringComparison.OrdinalIgnoreCase)
             && SectMatches(value.SectTag, character.SectTag));
         TargetCharacter = matchingTarget ?? TargetCharacter;
+        LoadMacroEditor(value);
     }
 
     [RelayCommand]
@@ -234,6 +256,97 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         StatusMessage = "预设已删除。";
     }
 
+    [RelayCommand]
+    private void AddMacro()
+    {
+        if (SelectedPreset is null)
+        {
+            MacroEditorStatus = "请先选择一个预设。";
+            return;
+        }
+
+        var entry = new MacroEditorEntryViewModel(new GameMacroEntry(
+            MacroEntries.Count + 1,
+            $"新宏 {MacroEntries.Count + 1}",
+            string.Empty,
+            "/cast 技能名",
+            0,
+            "{}"));
+        MacroEntries.Add(entry);
+        SelectedMacroEntry = entry;
+        MacroEditorStatus = "已新增宏，保存后才会写入预设。";
+    }
+
+    [RelayCommand]
+    private void DeleteMacro()
+    {
+        if (SelectedMacroEntry is null)
+        {
+            return;
+        }
+
+        var index = MacroEntries.IndexOf(SelectedMacroEntry);
+        MacroEntries.Remove(SelectedMacroEntry);
+        RenumberMacroEntries();
+        SelectedMacroEntry = MacroEntries.Count == 0
+            ? null
+            : MacroEntries[Math.Clamp(index, 0, MacroEntries.Count - 1)];
+        MacroEditorStatus = "已移除宏，保存后才会写入预设。";
+    }
+
+    [RelayCommand]
+    private void SaveMacroEdits()
+    {
+        if (SelectedPreset is null)
+        {
+            MacroEditorStatus = "请先选择一个预设。";
+            return;
+        }
+
+        try
+        {
+            var entries = MacroEntries.Select((entry, index) => entry.ToEntry(index + 1)).ToArray();
+            var snapshot = _macroService.CreateSnapshotFromEntries(entries);
+            var updated = SelectedPreset with
+            {
+                IncludesMacros = true,
+                Macros = snapshot
+            };
+            _store.Save(updated);
+            _repository.AddLog("Info", $"编辑宏预设：{updated.Name}");
+            var selectedId = updated.Id;
+            ReloadPresets();
+            SelectedPreset = Presets.FirstOrDefault(preset => preset.Id == selectedId);
+            MacroEditorStatus = $"已保存 {snapshot.MacroCount} 个宏到“{updated.Name}”。";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "宏保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            MacroEditorStatus = "宏保存失败，请检查命令文本。";
+        }
+    }
+
+    [RelayCommand]
+    private void ReloadMacroEditor()
+    {
+        if (SelectedPreset is not null)
+        {
+            LoadMacroEditor(SelectedPreset);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenMacroManual()
+    {
+        if (!File.Exists(MacroManualPath))
+        {
+            MessageBox.Show($"没有找到手册：\n{MacroManualPath}", "无法打开手册", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(MacroManualPath) { UseShellExecute = true });
+    }
+
     private void ReloadPresets()
     {
         var selectedId = SelectedPreset?.Id;
@@ -247,6 +360,41 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         }
 
         SelectedPreset = Presets.FirstOrDefault(preset => preset.Id == selectedId) ?? Presets.FirstOrDefault();
+    }
+
+    private void LoadMacroEditor(MacroPresetRecord preset)
+    {
+        MacroEntries.Clear();
+        if (!preset.IncludesMacros || preset.Macros is null)
+        {
+            SelectedMacroEntry = null;
+            MacroEditorStatus = "当前预设没有宏数据；可以新增宏后保存到该预设。";
+            return;
+        }
+
+        try
+        {
+            foreach (var entry in _macroService.ParseEntries(preset.Macros))
+            {
+                MacroEntries.Add(new MacroEditorEntryViewModel(entry));
+            }
+
+            SelectedMacroEntry = MacroEntries.FirstOrDefault();
+            MacroEditorStatus = $"已加载 {MacroEntries.Count} 个宏。";
+        }
+        catch (Exception ex)
+        {
+            SelectedMacroEntry = null;
+            MacroEditorStatus = $"宏解析失败：{ex.Message}";
+        }
+    }
+
+    private void RenumberMacroEntries()
+    {
+        for (var index = 0; index < MacroEntries.Count; index++)
+        {
+            MacroEntries[index].Index = index + 1;
+        }
     }
 
     private static bool SectMatches(string? left, string? right) =>

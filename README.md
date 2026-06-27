@@ -83,6 +83,8 @@ JX3BackupSwitcher-win-x64-self-contained.zip
 - 仅宏：只抽取 `custom.dat` 的 `g_Macro` Lua 表。
 - 仅技能/动作栏：只抽取 `userpreferences.jx3dat` 的 `ActionBar...` 项。
 - 组合预设：同时保存宏列表和动作栏，适合跨账号复制同门派布局。
+- 宏编辑：可在已保存预设内新增、删除、修改宏名称、说明、图标 ID 和命令文本；保存只更新预设文件，应用到角色时仍会先自动备份。
+- 宏规则：内置常用宏规则速查页，并提供打开本地完整 PDF 手册的入口。
 
 预设保存在 `data/macro-presets/<profile-id>/`。应用前会创建目标角色完整快照；宏和动作栏都是定向合并并重算 CNDK CRC，不整份覆盖目标的其它设置。游戏运行时禁止应用。
 

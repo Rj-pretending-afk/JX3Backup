@@ -9,6 +9,14 @@ public sealed record GameMacroSnapshot(
     string LuaValueBase64,
     int MacroCount);
 
+public sealed record GameMacroEntry(
+    int Index,
+    string Name,
+    string Description,
+    string Command,
+    int Icon,
+    string RawEntry);
+
 public sealed record MacroPresetRecord(
     int Version,
     Guid Id,
