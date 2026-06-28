@@ -77,6 +77,30 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void GameMacroService_Preserves_Chinese_Text_In_Cndk_Macros()
+    {
+        using var temp = new TempWorkspace();
+        var character = Path.Combine(temp.Root, "role");
+        Directory.CreateDirectory(character);
+        var cndk = new CndkLuaFile();
+        cndk.WritePayloadText(
+            Path.Combine(character, "custom.dat"),
+            "return {{k=\"g_Macro\",v={{szName=\"中文宏\",nIcon=12,szDesc=\"保留说明\",szMacro=\"/cast 四象轮回\"}}}}}");
+        var service = new GameMacroService(cndk);
+
+        var snapshot = service.ExtractFromCharacter(character);
+        var entry = Assert.Single(service.ParseEntries(snapshot));
+        var edited = entry with { Name = "改名宏", Command = "/cast 两仪化形" };
+        var rebuilt = GameMacroService.BuildMacroValue(new[] { edited });
+
+        Assert.Equal("中文宏", entry.Name);
+        Assert.Equal("保留说明", entry.Description);
+        Assert.Equal("/cast 四象轮回", entry.Command);
+        Assert.Contains("改名宏", rebuilt);
+        Assert.Contains("/cast 两仪化形", rebuilt);
+    }
+
+    [Fact]
     public void MacroPresetStore_Isolates_Profiles()
     {
         using var temp = new TempWorkspace();

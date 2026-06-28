@@ -1,14 +1,12 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 
 namespace JX3ConfigSwitcher.Services;
 
 public sealed class CndkLuaFile
 {
     private static readonly byte[] Magic = { 0x43, 0x4E, 0x44, 0x4B };
-    private static readonly Encoding PayloadEncoding = Encoding.Latin1;
 
     public string ReadPayloadText(string path)
     {
@@ -18,12 +16,12 @@ public sealed class CndkLuaFile
             throw new InvalidDataException($"不是有效的 CNDK Lua 配置文件：{path}");
         }
 
-        return PayloadEncoding.GetString(bytes, 16, bytes.Length - 16);
+        return ChineseTextEncoding.Decode(bytes.Skip(16).ToArray());
     }
 
     public void WritePayloadText(string path, string text)
     {
-        var payload = PayloadEncoding.GetBytes(text);
+        var payload = ChineseTextEncoding.Encode(text);
         var crc = ComputeCrc32(payload);
         using var stream = File.Create(path);
         stream.Write(Magic);

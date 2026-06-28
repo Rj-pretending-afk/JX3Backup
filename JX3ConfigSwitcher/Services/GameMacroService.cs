@@ -13,7 +13,6 @@ public sealed class GameMacroService
 {
     private const string CustomFileName = "custom.dat";
     private const string MacroMarker = "{k=\"g_Macro\",v=";
-    private static readonly Encoding PayloadEncoding = Encoding.Latin1;
     private static readonly Regex MacroCountPattern = new(@"\bszMacro\s*=", RegexOptions.Compiled);
     private static readonly Regex IconPattern = new(@"\bnIcon\s*=\s*(?<icon>\d+)", RegexOptions.Compiled);
     private readonly CndkLuaFile _cndkLuaFile;
@@ -44,7 +43,7 @@ public sealed class GameMacroService
         return new GameMacroSnapshot(
             1,
             DateTime.Now,
-            Convert.ToBase64String(PayloadEncoding.GetBytes(luaValue)),
+            Convert.ToBase64String(ChineseTextEncoding.Encode(luaValue)),
             MacroCountPattern.Matches(luaValue).Count);
     }
 
@@ -56,7 +55,7 @@ public sealed class GameMacroService
             throw new FileNotFoundException("目标角色缺少 custom.dat，请先登录该角色生成配置。", path);
         }
 
-        var macroValue = PayloadEncoding.GetString(Convert.FromBase64String(snapshot.LuaValueBase64));
+        var macroValue = DecodeSnapshot(snapshot);
         ValidateMacroValue(macroValue);
         var payload = _cndkLuaFile.ReadPayloadText(path);
         var merged = MergeMacroValue(payload, macroValue);
@@ -84,7 +83,7 @@ public sealed class GameMacroService
         ?? throw new InvalidDataException("宏快照读取失败。");
 
     public string DecodeSnapshot(GameMacroSnapshot snapshot) =>
-        PayloadEncoding.GetString(Convert.FromBase64String(snapshot.LuaValueBase64));
+        ChineseTextEncoding.Decode(Convert.FromBase64String(snapshot.LuaValueBase64));
 
     public GameMacroSnapshot CreateSnapshotFromLuaValue(string luaValue)
     {
@@ -92,7 +91,7 @@ public sealed class GameMacroService
         return new GameMacroSnapshot(
             1,
             DateTime.Now,
-            Convert.ToBase64String(PayloadEncoding.GetBytes(luaValue)),
+            Convert.ToBase64String(ChineseTextEncoding.Encode(luaValue)),
             MacroCountPattern.Matches(luaValue).Count);
     }
 

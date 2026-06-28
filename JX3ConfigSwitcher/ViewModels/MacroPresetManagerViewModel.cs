@@ -46,11 +46,19 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     public IReadOnlyList<SectOption> SectOptions => SectCatalog.All;
     public IReadOnlyList<MacroRuleSection> MacroRules { get; } = new[]
     {
-        new MacroRuleSection("技能释放", "常用写法是 /cast 技能名。宏只负责发出指令，仍受游戏内技能可用、公共调息、目标距离和资源限制影响。", "/cast 普渡四方"),
-        new MacroRuleSection("条件判断", "常见条件会写在技能前，用来限制目标、距离、状态、气血等场景。条件不满足时该行跳过，继续执行后续行。", "/cast [life<0.4] 守缺式"),
-        new MacroRuleSection("目标与焦点", "宏可以围绕目标、焦点、自己等对象组织逻辑。跨账号复制时要确认目标习惯一致，否则宏能保存但实战结果可能不同。", "/target player\n/cast 技能名"),
-        new MacroRuleSection("宏与动作栏", "宏内容存放在 custom.dat 的 g_Macro；技能摆放存放在 userpreferences.jx3dat 的 ActionBar。当前工具能分开保存和应用这两类数据。", "宏预设 + ActionBar 预设可以组合保存，也可以单独保存。"),
-        new MacroRuleSection("安全边界", "编辑器只修改已保存预设里的宏表，不直接写角色文件。点“自动备份并应用”时才写入目标角色，并且写入前会创建完整快照。", "先保存预设，再应用到目标角色。")
+        new MacroRuleSection("基础格式", "格式为 /动作指令 [条件] 参数。多个条件可用 | 或 & 连接，| 表示或者，& 表示并且；两者本身没有优先级，按从右到左判定。2026-04-23 后中括号可省略。", "/cast [条件1&条件2|条件3] 技能名"),
+        new MacroRuleSection("比较符", "条件比较支持 =、>、<、>=、<=、~=。PDF 说明里每个宏限制 128 个字符，宏与宏之间有 1 秒公共调息。", "/cast [life<0.3] 啸如虎"),
+        new MacroRuleSection("/cast", "条件成功后释放技能；没有条件时直接释放技能。技能仍受距离、资源、公共调息、目标和游戏本身限制。", "/cast [buff:梦悠] 振翅图南\n/cast 四象轮回"),
+        new MacroRuleSection("/fcast", "用于运功状态中施放其他招式；可释放允许运功中施展的技能，也可能打断逆向运功技能。", "/fcast [条件1&条件2|条件3] 技能名"),
+        new MacroRuleSection("自身 Buff", "buff 判断自身存在某增益/减益，nobuff 判断不存在，bufftime 判断剩余时间；buff:名称=层数 可判断层数。", "/cast [buff:牧云=4] 疾如风\n/cast [nobuff:太极] 太极无极\n/cast [bufftime:太极<4.1] 太极无极"),
+        new MacroRuleSection("自身血蓝", "life 和 mana 使用小数百分比判断当前生命/内力占最大值的比例。", "/cast [life<0.3] 啸如虎\n/cast [mana<0.4] 碧水滔天"),
+        new MacroRuleSection("门派资源", "rage、qidian、energy、sun、moon 等用于判断门派特殊资源；sun 和 moon 还可互相比较大小。", "/cast [qidian>7] 两仪化形\n/cast [energy<50] 惊鸿游龙\n/cast [sun>moon] 赤日轮"),
+        new MacroRuleSection("满日月资源", "sun_power 判断明教日灵充盈，moon_power 判断月魂充盈；PDF 也提到部分门派资源在不同门派/体态下含义不同。", "/cast [sun_power] 生死劫\n/cast [moon_power] 净世破魔击"),
+        new MacroRuleSection("技能/奇穴", "skill 和 noskill 只支持技能数字 ID；last_skill 只能判定宏中最后一次可成功释放的技能逻辑，不判断手动打出的技能，PDF 不推荐常用。", "/cast [skill:17054] 西楚悲歌\n/cast [noskill:5955] 云飞玉皇\n/cast [last_skill~=钟灵毓秀] 钟灵毓秀"),
+        new MacroRuleSection("充能与 CD", "skill_energy 判断充能技能当前层数，max 表示最大能量数；skill_notin_cd 判断技能是否不在调息中。", "/cast [skill_energy:盾飞>=2] 盾飞\n/cast [skill_notin_cd:战八方] 撼如雷"),
+        new MacroRuleSection("目标 Buff", "tbuff、tnobuff、tbufftime 对目标生效，但只能判断自己加到目标上的增益或减益。", "/cast [tbuff:流血] 龙牙\n/cast [tnobuff:流血] 龙吟\n/cast [tbufftime:流血<2] 龙吟"),
+        new MacroRuleSection("目标与环境", "npclevel 可判断目标 NPC 强度等级，6 为 boss；nearby_enemy 判断自身 3 尺内敌人数量；yaoxing 判断药性点数。", "/cast [npclevel=6] 闹须弥\n/cast [nearby_enemy>2] 风来吴山\n/cast [yaoxing<-2] 川乌射罔"),
+        new MacroRuleSection("本工具边界", "宏编辑器只修改已保存预设里的 g_Macro；应用到角色时才写 custom.dat，并且写入前会自动创建完整快照。动作栏仍由 ActionBar 预设单独处理。", "先保存预设，再应用到目标角色。")
     };
 
     [ObservableProperty]
