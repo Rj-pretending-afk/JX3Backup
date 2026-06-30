@@ -56,7 +56,7 @@
                     <Border Style="{StaticResource MacroCard}" Margin="0,0,12,0">
                         <StackPanel>
                             <TextBlock Text="创建门派预设" Style="{DynamicResource SectionTitle}"/>
-                            <TextBlock Text="从角色精确抽取宏和 ActionBar，不复制整个 custom.dat 或 userpreferences.jx3dat。"
+                            <TextBlock Text="宏可稳定单独保存；技能/动作栏仅在来源角色生成了 ActionBar 数据时启用。"
                                        Style="{DynamicResource MutedText}" Margin="0,4,0,14"/>
                             <TextBlock Text="来源角色" Foreground="{DynamicResource MutedBrush}"/>
                             <ComboBox ItemsSource="{Binding Characters}"
@@ -74,7 +74,13 @@
                                       Margin="0,5,0,12"/>
                             <CheckBox Content="宏（custom.dat / g_Macro）" IsChecked="{Binding IncludeMacros}" Margin="0,3"/>
                             <CheckBox Content="技能/动作栏（userpreferences.jx3dat / ActionBar）"
-                                      IsChecked="{Binding IncludeActionButtons}" Margin="0,3,0,14"/>
+                                      IsChecked="{Binding IncludeActionButtons}"
+                                      IsEnabled="{Binding CanIncludeActionButtons}"
+                                      Margin="0,3,0,4"/>
+                            <TextBlock Text="{Binding ActionButtonAvailabilityText}"
+                                       Style="{StaticResource MacroCaption}"
+                                       Foreground="{StaticResource MacroDimTextBrush}"
+                                       Margin="24,0,0,14"/>
                             <Button Content="保存为新预设" Command="{Binding SavePresetCommand}" Style="{DynamicResource PrimaryButton}"/>
                         </StackPanel>
                     </Border>

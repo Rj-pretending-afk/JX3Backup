@@ -86,6 +86,12 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     private bool includeActionButtons = true;
 
     [ObservableProperty]
+    private bool canIncludeActionButtons;
+
+    [ObservableProperty]
+    private string actionButtonAvailabilityText = "选择来源角色后检测 ActionBar。";
+
+    [ObservableProperty]
     private string statusMessage = "选择来源角色创建门派宏/动作栏预设。";
 
     [ObservableProperty]
@@ -129,6 +135,15 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         {
             PresetName = string.IsNullOrWhiteSpace(value.SectTag) ? value.CharacterName : value.SectTag;
         }
+
+        CanIncludeActionButtons = _skillPlacementService.CanExtractFromCharacter(value.CharacterPath);
+        ActionButtonAvailabilityText = CanIncludeActionButtons
+            ? "已检测到 ActionBar，可单独保存技能/动作栏摆放。"
+            : "当前角色没有可抽取的 ActionBar；请先登录该角色生成技能栏配置，或只保存宏。";
+        if (!CanIncludeActionButtons)
+        {
+            IncludeActionButtons = false;
+        }
     }
 
     partial void OnSelectedPresetChanged(MacroPresetRecord? value)
@@ -159,14 +174,16 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
         if (!IncludeMacros && !IncludeActionButtons)
         {
-            MessageBox.Show("至少选择宏或技能/动作栏。", "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("至少选择宏；当前来源角色未检测到可单独保存的技能/动作栏。", "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         try
         {
             var macros = IncludeMacros ? _macroService.ExtractFromCharacter(SourceCharacter.CharacterPath) : null;
-            var actionButtons = IncludeActionButtons ? _skillPlacementService.ExtractFromCharacter(SourceCharacter.CharacterPath) : null;
+            var actionButtons = IncludeActionButtons && CanIncludeActionButtons
+                ? _skillPlacementService.ExtractFromCharacter(SourceCharacter.CharacterPath)
+                : null;
             var preset = new MacroPresetRecord(
                 1,
                 Guid.NewGuid(),

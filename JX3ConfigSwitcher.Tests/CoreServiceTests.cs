@@ -490,6 +490,27 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void SkillPlacementService_Detects_When_ActionBar_Is_Available()
+    {
+        using var temp = new TempWorkspace();
+        var cndk = new CndkLuaFile();
+        var service = new SkillPlacementService(cndk);
+        var withActionBar = Path.Combine(temp.Root, "with");
+        var withoutActionBar = Path.Combine(temp.Root, "without");
+        Directory.CreateDirectory(withActionBar);
+        Directory.CreateDirectory(withoutActionBar);
+        cndk.WritePayloadText(
+            Path.Combine(withActionBar, "userpreferences.jx3dat"),
+            "return {[\"ActionBar1_Page1/1\"]={5,9005}}");
+        cndk.WritePayloadText(
+            Path.Combine(withoutActionBar, "userpreferences.jx3dat"),
+            "return {}");
+
+        Assert.True(service.CanExtractFromCharacter(withActionBar));
+        Assert.False(service.CanExtractFromCharacter(withoutActionBar));
+    }
+
+    [Fact]
     public void Backup_And_Restore_With_Safe_Modules_Does_Not_Copy_Dump_Macro_Or_UserPreferences()
     {
         using var temp = new TempWorkspace();

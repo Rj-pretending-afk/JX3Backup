@@ -39,6 +39,25 @@ public sealed class SkillPlacementService
         return new SkillPlacementSnapshot(1, DateTime.Now, entries);
     }
 
+    public bool CanExtractFromCharacter(string characterPath)
+    {
+        var path = Path.Combine(characterPath, UserPreferencesFileName);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var text = _cndkLuaFile.ReadPayloadText(path);
+            return ExtractEntries(text).Count > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public void RestoreToCharacter(string characterPath, SkillPlacementSnapshot snapshot)
     {
         var path = Path.Combine(characterPath, UserPreferencesFileName);
