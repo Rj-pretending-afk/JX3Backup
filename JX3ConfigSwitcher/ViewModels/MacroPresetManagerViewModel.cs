@@ -83,6 +83,9 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     private bool includeMacros = true;
 
     [ObservableProperty]
+    private bool canIncludeMacros;
+
+    [ObservableProperty]
     private bool includeActionButtons = true;
 
     [ObservableProperty]
@@ -90,6 +93,9 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
     [ObservableProperty]
     private string actionButtonAvailabilityText = "选择来源角色后检测 ActionBar。";
+
+    [ObservableProperty]
+    private string sourceBackupCapabilityText = "选择来源角色后检测本地可备份项目。";
 
     [ObservableProperty]
     private string statusMessage = "选择来源角色创建门派宏/动作栏预设。";
@@ -136,10 +142,16 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
             PresetName = string.IsNullOrWhiteSpace(value.SectTag) ? value.CharacterName : value.SectTag;
         }
 
+        CanIncludeMacros = _macroService.CanExtractFromCharacter(value.CharacterPath);
         CanIncludeActionButtons = _skillPlacementService.CanExtractFromCharacter(value.CharacterPath);
+        SourceBackupCapabilityText = BuildCapabilityText(CanIncludeMacros, CanIncludeActionButtons);
         ActionButtonAvailabilityText = CanIncludeActionButtons
-            ? "已检测到 ActionBar，可单独保存技能/动作栏摆放。"
-            : "当前角色没有可抽取的 ActionBar；请先登录该角色生成技能栏配置，或只保存宏。";
+            ? "技能/动作栏：已检测到 ActionBar，可单独保存摆放。"
+            : "技能/动作栏：不可单独备份。通常是开启了服务器同步或该角色还没生成本地技能栏配置；请在游戏里关闭服务器同步后重新登录/调整一次技能栏。";
+        if (!CanIncludeMacros)
+        {
+            IncludeMacros = false;
+        }
         if (!CanIncludeActionButtons)
         {
             IncludeActionButtons = false;
@@ -174,13 +186,13 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
         if (!IncludeMacros && !IncludeActionButtons)
         {
-            MessageBox.Show("至少选择宏；当前来源角色未检测到可单独保存的技能/动作栏。", "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("当前来源角色没有可单独保存的宏或技能/动作栏。本地配置可能未生成，或相关设置正在使用服务器同步。", "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         try
         {
-            var macros = IncludeMacros ? _macroService.ExtractFromCharacter(SourceCharacter.CharacterPath) : null;
+            var macros = IncludeMacros && CanIncludeMacros ? _macroService.ExtractFromCharacter(SourceCharacter.CharacterPath) : null;
             var actionButtons = IncludeActionButtons && CanIncludeActionButtons
                 ? _skillPlacementService.ExtractFromCharacter(SourceCharacter.CharacterPath)
                 : null;
@@ -192,8 +204,8 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
                 SelectedSectOption?.Tag,
                 SelectedSectOption?.Color,
                 SourceCharacter.Key,
-                IncludeMacros,
-                IncludeActionButtons,
+                macros is not null,
+                actionButtons is not null,
                 macros,
                 actionButtons,
                 DateTime.Now);
@@ -420,6 +432,36 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         {
             MacroEntries[index].Index = index + 1;
         }
+    }
+
+    private static string BuildCapabilityText(bool canMacros, bool canActionButtons)
+    {
+        var available = new List<string>();
+        var unavailable = new List<string>();
+        if (canMacros)
+        {
+            available.Add("宏");
+        }
+        else
+        {
+            unavailable.Add("宏（缺少可读 custom.dat）");
+        }
+
+        if (canActionButtons)
+        {
+            available.Add("技能/动作栏");
+        }
+        else
+        {
+            unavailable.Add("技能/动作栏（缺少 ActionBar 本地数据）");
+        }
+
+        var availableText = available.Count == 0 ? "无" : string.Join("、", available);
+        var unavailableText = unavailable.Count == 0 ? "无" : string.Join("、", unavailable);
+        var suffix = unavailable.Count == 0
+            ? "此角色的宏和技能栏数据都可单独保存。"
+            : "不可备份项通常是开启了服务器同步、或该角色还没在本机生成本地配置；请进游戏关闭服务器同步后重新登录，并改动/保存一次对应设置。";
+        return $"可单独备份：{availableText}\n不可单独备份：{unavailableText}\n{suffix}";
     }
 
     private static bool SectMatches(string? left, string? right) =>

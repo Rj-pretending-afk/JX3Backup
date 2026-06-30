@@ -63,7 +63,17 @@
                                       SelectedItem="{Binding SourceCharacter}"
                                       DisplayMemberPath="DisplayName"
                                       Foreground="#111111"
-                                      Margin="0,5,0,12"/>
+                                      Margin="0,5,0,8"/>
+                            <Border Background="{StaticResource MacroInsetBrush}"
+                                    BorderBrush="{StaticResource MacroLineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10"
+                                    Margin="0,0,0,12">
+                                <TextBlock Text="{Binding SourceBackupCapabilityText}"
+                                           Style="{StaticResource MacroCaption}"
+                                           Foreground="{StaticResource MacroSoftTextBrush}"/>
+                            </Border>
                             <TextBlock Text="预设名称" Foreground="{DynamicResource MutedBrush}"/>
                             <TextBox Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,12"/>
                             <TextBlock Text="门派 / 心法" Foreground="{DynamicResource MutedBrush}"/>
@@ -72,7 +82,10 @@
                                       DisplayMemberPath="DisplayName"
                                       Foreground="#111111"
                                       Margin="0,5,0,12"/>
-                            <CheckBox Content="宏（custom.dat / g_Macro）" IsChecked="{Binding IncludeMacros}" Margin="0,3"/>
+                            <CheckBox Content="宏（custom.dat / g_Macro）"
+                                      IsChecked="{Binding IncludeMacros}"
+                                      IsEnabled="{Binding CanIncludeMacros}"
+                                      Margin="0,3"/>
                             <CheckBox Content="技能/动作栏（userpreferences.jx3dat / ActionBar）"
                                       IsChecked="{Binding IncludeActionButtons}"
                                       IsEnabled="{Binding CanIncludeActionButtons}"

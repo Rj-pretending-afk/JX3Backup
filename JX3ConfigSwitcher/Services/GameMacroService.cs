@@ -47,6 +47,25 @@ public sealed class GameMacroService
             MacroCountPattern.Matches(luaValue).Count);
     }
 
+    public bool CanExtractFromCharacter(string characterPath)
+    {
+        var path = Path.Combine(characterPath, CustomFileName);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            _cndkLuaFile.ReadPayloadText(path);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public void RestoreToCharacter(string characterPath, GameMacroSnapshot snapshot)
     {
         var path = Path.Combine(characterPath, CustomFileName);

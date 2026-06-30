@@ -101,6 +101,22 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void GameMacroService_Detects_When_CustomDat_Is_Available()
+    {
+        using var temp = new TempWorkspace();
+        var cndk = new CndkLuaFile();
+        var service = new GameMacroService(cndk);
+        var withMacroFile = Path.Combine(temp.Root, "with");
+        var withoutMacroFile = Path.Combine(temp.Root, "without");
+        Directory.CreateDirectory(withMacroFile);
+        Directory.CreateDirectory(withoutMacroFile);
+        cndk.WritePayloadText(Path.Combine(withMacroFile, "custom.dat"), "return {}");
+
+        Assert.True(service.CanExtractFromCharacter(withMacroFile));
+        Assert.False(service.CanExtractFromCharacter(withoutMacroFile));
+    }
+
+    [Fact]
     public void MacroPresetStore_Isolates_Profiles()
     {
         using var temp = new TempWorkspace();
