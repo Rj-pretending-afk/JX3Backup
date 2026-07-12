@@ -35,13 +35,26 @@ public sealed class GameScanner
         roots.AddRange(_registryPathProvider().SelectMany(ExpandCandidatePath));
         var found = roots
             .Where(path => Directory.Exists(path))
-            .Where(path => FindUserDataDirectory(path) is not null)
             .Select(Path.GetFullPath)
+            // 排除盘符根目录（如 "G:\"）：注册表路径往上翻会翻到盘根，盘根下深处有 userdata 就会被误当游戏根，
+            // 而且 OrderBy 后 "G:\" 还排在 "G:\JX3" 前面被默认选中，导致扫到一堆无关目录、读到 0 个角色。
+            .Where(path => !IsDriveRoot(path))
+            .Where(path => FindUserDataDirectory(path) is not null)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path)
             .ToList();
 
         return found;
+    }
+
+    private static bool IsDriveRoot(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        return !string.IsNullOrEmpty(root)
+            && string.Equals(
+                path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase);
     }
 
     public string? FindUserDataDirectory(string gameRoot)

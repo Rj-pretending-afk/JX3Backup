@@ -150,6 +150,7 @@
                 <Grid Margin="0,18,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <UniformGrid Rows="1" Columns="5" Margin="0,0,0,18">
@@ -185,7 +186,7 @@
                         </Border>
                     </UniformGrid>
 
-                    <Border Grid.Row="1" Style="{StaticResource Card}">
+                    <Border Grid.Row="1" MaxHeight="240" Style="{StaticResource Card}">
                         <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="日期" Binding="{Binding Date, StringFormat=MM-dd}" Width="80"/>
@@ -199,99 +200,8 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
-                </Grid>
-            </TabItem>
 
-            <TabItem Header="记账">
-                <Grid Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.05*"/>
-                        <ColumnDefinition Width="0.95*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,18,0">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="选择角色" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
-                            <DataGrid Grid.Row="1" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" AutoGenerateColumns="False" IsReadOnly="True">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="账号" Binding="{Binding Account}" Width="110"/>
-                                    <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="150"/>
-                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
-                                    <DataGridTextColumn Header="门派" Binding="{Binding Sect}" Width="80"/>
-                                    <DataGridTextColumn Header="Profile" Binding="{Binding AssignedProfileName}" Width="100"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </Grid>
-                    </Border>
-
-                    <Border Grid.Column="1" Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="快速记一笔" Style="{StaticResource SectionTitle}"/>
-                            <UniformGrid Columns="2" Margin="0,14,0,0">
-                                <DatePicker SelectedDate="{Binding EntryDate}" Margin="0,0,10,10"/>
-                                <ComboBox ItemsSource="{Binding EntryTypes}" SelectedItem="{Binding SelectedEntryType}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="收入/支出"/>
-                                <ComboBox ItemsSource="{Binding RaidNames}" SelectedItem="{Binding SelectedRaidName}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="副本"/>
-                                <StackPanel Margin="0,0,0,10">
-                                    <TextBlock Text="{Binding SelectedBossName, StringFormat=Boss：{0}}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
-                                    <ItemsControl ItemsSource="{Binding BossDots}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel/>
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Style="{StaticResource BossDotButton}"
-                                                        Command="{Binding DataContext.ToggleBossCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                        CommandParameter="{Binding}"/>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <TextBox Text="{Binding GoldAmount, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="金额"/>
-                                <ComboBox ItemsSource="{Binding RareDropOptions}" SelectedItem="{Binding SelectedRareDrop}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="稀有掉落"/>
-                            </UniformGrid>
-                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Height="72" TextWrapping="Wrap"
-                                     AcceptsReturn="True" materialDesign:HintAssist.Hint="备注"/>
-                            <Button Command="{Binding AddEntryCommand}" Margin="0,16,0,0" Height="44" Style="{StaticResource MaterialDesignRaisedButton}">
-                                <TextBlock Text="写入账本"/>
-                            </Button>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-            </TabItem>
-
-            <TabItem Header="结算">
-                <Grid Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="360"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0,0,18,0">
-                        <StackPanel>
-                            <TextBlock Text="工资结算" Style="{StaticResource SectionTitle}"/>
-                            <TextBox Text="{Binding SettlementIncome, UpdateSourceTrigger=PropertyChanged}" Margin="0,14,0,10" materialDesign:HintAssist.Hint="总收入"/>
-                            <TextBox Text="{Binding SettlementExpense, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="支出"/>
-                            <TextBox Text="{Binding SettlementSubsidy, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="补贴/扣除"/>
-                            <TextBox Text="{Binding SettlementParticipants, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="参与人数"/>
-                            <Button Command="{Binding BuildSettlementCommand}" Height="44" Style="{StaticResource MaterialDesignRaisedButton}">
-                                <TextBlock Text="生成结算文本"/>
-                            </Button>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="1" Style="{StaticResource Card}">
-                        <TextBox Text="{Binding SettlementPreview.ExportText}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
-                                 BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextStrongBrush}"/>
-                    </Border>
-                </Grid>
-            </TabItem>
-
-            <TabItem Header="Boss CD" IsSelected="True">
-                <Grid Margin="0,18,0,0">
+                    <Grid Margin="0,18,0,0" Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="360"/>
                         <ColumnDefinition Width="*"/>
@@ -369,8 +279,18 @@
                                 <TextBlock Text="本 Profile CD 总览" Style="{StaticResource SectionTitle}"/>
                             </DockPanel>
 
-                            <!-- 矩阵：横轴=角色(列)，竖轴=副本全名(行，长了换行)。表头 + 各行共用列宽，副本多了竖着滚。 -->
+                            <!-- 矩阵：横轴=角色(列)，竖轴=副本全名(行，长了换行)。表头 + 各行共用列宽，副本多了竖着滚。
+                                 没有任何行时整个矩阵(含表头)收起，只留下面的空状态提示，避免"表头 + 提示"叠字。 -->
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                <ScrollViewer.Style>
+                                    <Style TargetType="ScrollViewer">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ProfileCdRaidRows.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ScrollViewer.Style>
                                 <StackPanel>
                                     <!-- 表头行：左上角格 + 每个角色一列。 -->
                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6" Margin="0,0,0,4">
@@ -465,7 +385,75 @@
                         </Grid>
                     </Border>
                 </Grid>
+                </Grid>
             </TabItem>
+
+            <TabItem Header="记账">
+                <Grid Margin="0,18,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.05*"/>
+                        <ColumnDefinition Width="0.95*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,18,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="选择角色" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
+                            <DataGrid Grid.Row="1" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" AutoGenerateColumns="False" IsReadOnly="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="账号" Binding="{Binding Account}" Width="110"/>
+                                    <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="150"/>
+                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
+                                    <DataGridTextColumn Header="门派" Binding="{Binding Sect}" Width="80"/>
+                                    <DataGridTextColumn Header="Profile" Binding="{Binding AssignedProfileName}" Width="100"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="快速记一笔" Style="{StaticResource SectionTitle}"/>
+                            <UniformGrid Columns="2" Margin="0,14,0,0">
+                                <DatePicker SelectedDate="{Binding EntryDate}" Margin="0,0,10,10"/>
+                                <ComboBox ItemsSource="{Binding EntryTypes}" SelectedItem="{Binding SelectedEntryType}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="收入/支出"/>
+                                <ComboBox ItemsSource="{Binding RaidNames}" SelectedItem="{Binding SelectedRaidName}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="副本"/>
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Text="{Binding SelectedBossName, StringFormat=Boss：{0}}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
+                                    <ItemsControl ItemsSource="{Binding BossDots}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource BossDotButton}"
+                                                        Command="{Binding DataContext.ToggleBossCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <TextBox Text="{Binding GoldAmount, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="金额"/>
+                                <ComboBox ItemsSource="{Binding RareDropOptions}" SelectedItem="{Binding SelectedRareDrop}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="稀有掉落"/>
+                            </UniformGrid>
+                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Height="72" TextWrapping="Wrap"
+                                     AcceptsReturn="True" materialDesign:HintAssist.Hint="备注"/>
+                            <Button Command="{Binding AddEntryCommand}" Margin="0,16,0,0" Height="44" Style="{StaticResource MaterialDesignRaisedButton}">
+                                <TextBlock Text="写入账本"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            
+
+            
 
             <TabItem Header="账号分配" Visibility="Collapsed">
                 <Grid Margin="0,18,0,0">
