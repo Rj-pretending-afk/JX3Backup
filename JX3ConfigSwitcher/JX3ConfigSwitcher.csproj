@@ -14,6 +14,17 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.14" />
+    <!-- 账本页(从 Couchpotato 并入)用 MaterialDesign 样式。 -->
+    <PackageReference Include="MaterialDesignThemes" Version="5.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\SectIcons\*.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- jx3box 官方副本地图数据（mapId→副本/难度/boss）快照，内嵌进程序；账本里点"更新副本数据"可联网刷新到本地缓存。 -->
+    <EmbeddedResource Include="Data\fb_map.json" />
   </ItemGroup>
 
 </Project>

@@ -17,7 +17,14 @@ public enum ConfigModule
     DisplayChatAddon,
     Macros,
     ActionButtons,
-    FullDump
+    FullDump,
+
+    // 只能往后追加：枚举序号会被写进已有备份包的 manifest.json，重排会错配旧备份。
+    /// <summary>茗伊插件配置（interface/my#data 各账户的 config，不含缓存/聊天记录）。</summary>
+    MingYiPlugin,
+
+    /// <summary>剑心插件配置（interface/JX#DATA 整个目录）。</summary>
+    JianXinPlugin
 }
 
 public sealed record ProfileRecord(

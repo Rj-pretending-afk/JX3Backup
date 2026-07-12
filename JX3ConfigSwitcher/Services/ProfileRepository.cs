@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using JX3ConfigSwitcher.Models;
 using Microsoft.Data.Sqlite;
 
@@ -73,9 +74,9 @@ public sealed class ProfileRepository
         string? sectTag,
         string? sectColor = null)
     {
-        if (slotNumber is < 1 or > 99)
+        if (slotNumber is < 1 or > 999)
         {
-            throw new ArgumentOutOfRangeException(nameof(slotNumber), "保存档编号必须在 01-99。");
+            throw new ArgumentOutOfRangeException(nameof(slotNumber), "保存档编号必须在 1-999。");
         }
 
         var now = DateTime.UtcNow;
@@ -130,6 +131,81 @@ public sealed class ProfileRepository
         command.ExecuteNonQuery();
     }
 
+    public int PruneBackupVersions(
+        long profileId,
+        int slotNumber,
+        int keep,
+        string? sourcePath = null,
+        SaveKind? kind = null)
+    {
+        if (keep < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keep));
+        }
+
+        var stale = new List<(long Id, string PackagePath)>();
+        using var connection = _database.OpenConnection();
+        using (var select = connection.CreateCommand())
+        {
+            select.CommandText = @"
+                SELECT id, package_path
+                FROM backup_versions
+                WHERE profile_id = $profile
+                    AND slot_number = $slot
+                    AND ($source IS NULL OR source_path = $source)
+                    AND ($kind IS NULL OR kind = $kind)
+                ORDER BY datetime(created_at) DESC, id DESC
+                LIMIT -1 OFFSET $keep;
+                ";
+            select.Parameters.AddWithValue("$profile", profileId);
+            select.Parameters.AddWithValue("$slot", slotNumber);
+            select.Parameters.AddWithValue("$source", (object?)sourcePath ?? DBNull.Value);
+            select.Parameters.AddWithValue("$kind", kind?.ToString() ?? (object)DBNull.Value);
+            select.Parameters.AddWithValue("$keep", keep);
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                stale.Add((reader.GetInt64(0), reader.GetString(1)));
+            }
+        }
+
+        if (stale.Count == 0)
+        {
+            return 0;
+        }
+
+        using (var delete = connection.CreateCommand())
+        {
+            var ids = new List<string>();
+            for (var index = 0; index < stale.Count; index++)
+            {
+                var name = "$id" + index;
+                ids.Add(name);
+                delete.Parameters.AddWithValue(name, stale[index].Id);
+            }
+
+            delete.CommandText = $"DELETE FROM backup_versions WHERE id IN ({string.Join(", ", ids)});";
+            delete.ExecuteNonQuery();
+        }
+
+        foreach (var (_, packagePath) in stale)
+        {
+            try
+            {
+                if (File.Exists(packagePath))
+                {
+                    File.Delete(packagePath);
+                }
+            }
+            catch
+            {
+                AddLog("Warn", $"未能删除过期备份包：{packagePath}");
+            }
+        }
+
+        return stale.Count;
+    }
+
     public void SetSlotFavorite(long profileId, int slotNumber, bool isFavorite)
     {
         using var connection = _database.OpenConnection();
@@ -142,6 +218,28 @@ public sealed class ProfileRepository
         command.Parameters.AddWithValue("$profile", profileId);
         command.Parameters.AddWithValue("$slot", slotNumber);
         command.Parameters.AddWithValue("$favorite", isFavorite ? 1 : 0);
+        command.ExecuteNonQuery();
+    }
+
+    public void RenameSlot(long profileId, int slotNumber, string name)
+    {
+        var trimmed = name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            throw new ArgumentException("保存档名称不能为空。", nameof(name));
+        }
+
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+            UPDATE save_slots
+            SET name = $name, updated_at = $updated
+            WHERE profile_id = $profile AND slot_number = $slot;
+            ";
+        command.Parameters.AddWithValue("$profile", profileId);
+        command.Parameters.AddWithValue("$slot", slotNumber);
+        command.Parameters.AddWithValue("$name", trimmed);
+        command.Parameters.AddWithValue("$updated", DateTime.UtcNow.ToString("O"));
         command.ExecuteNonQuery();
     }
 

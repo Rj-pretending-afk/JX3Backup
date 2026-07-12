@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using MessageBox = JX3ConfigSwitcher.Views.AppDialog;
 
 namespace JX3ConfigSwitcher;
 
@@ -11,7 +12,7 @@ public partial class App : Application
 
         try
         {
-            var window = BackupWindowFactory.CreateWindow();
+            var window = new MainWindow();
             MainWindow = window;
             window.Show();
         }

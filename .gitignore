@@ -1,6 +1,7 @@
 # Build outputs
 **/bin/
 **/obj/
+*_wpftmp.csproj
 **/publish/
 **/publish-*/
 publish*/
@@ -10,6 +11,9 @@ TestResults/
 
 # Portable app runtime data - may contain local paths, role names, backups, logs
 **/data/
+# ...但内嵌的副本地图数据快照是构建输入（EmbeddedResource），必须入库。
+!JX3ConfigSwitcher/Data/
+!JX3ConfigSwitcher/Data/fb_map.json
 **/backups/
 **/snapshots/
 **/logs/

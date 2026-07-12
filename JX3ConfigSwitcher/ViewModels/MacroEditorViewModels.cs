@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using JX3ConfigSwitcher.Models;
 
@@ -5,6 +8,8 @@ namespace JX3ConfigSwitcher.ViewModels;
 
 public sealed partial class MacroEditorEntryViewModel : ObservableObject
 {
+    public const int CommandMaxLength = 128;
+
     public MacroEditorEntryViewModel(GameMacroEntry entry)
     {
         Index = entry.Index;
@@ -31,8 +36,80 @@ public sealed partial class MacroEditorEntryViewModel : ObservableObject
     [ObservableProperty]
     private int icon;
 
+    public int CommandLength => Command?.Length ?? 0;
+
+    public int CommandRemainingLength => Math.Max(0, CommandMaxLength - CommandLength);
+
+    public string CommandLengthText => CommandLength <= CommandMaxLength
+        ? $"{CommandLength} / {CommandMaxLength} （还可写 {CommandRemainingLength} 字）"
+        : $"{CommandLength} / {CommandMaxLength} （超出 {CommandLength - CommandMaxLength} 字）";
+
+    public bool IsCommandOverLimit => CommandLength > CommandMaxLength;
+
     public GameMacroEntry ToEntry(int index) =>
         new(index, Name.Trim(), Description.Trim(), Command.Trim(), Icon, RawEntry);
+
+    partial void OnCommandChanged(string value)
+    {
+        OnPropertyChanged(nameof(CommandLength));
+        OnPropertyChanged(nameof(CommandRemainingLength));
+        OnPropertyChanged(nameof(CommandLengthText));
+        OnPropertyChanged(nameof(IsCommandOverLimit));
+    }
 }
 
 public sealed record MacroRuleSection(string Title, string Body, string Example);
+
+/// <summary>宏库列表里的一张宏卡：包一层 MacroBankItem，附上它当前挂的标签（多个，用于卡片上的小色块列）。</summary>
+public sealed class MacroBankItemViewModel
+{
+    public MacroBankItemViewModel(MacroBankItem item, IReadOnlyList<MacroBankTag> tags)
+    {
+        Item = item;
+        Tags = tags;
+    }
+
+    public MacroBankItem Item { get; }
+    public IReadOnlyList<MacroBankTag> Tags { get; }
+
+    public string Name => Item.Name;
+    public string SectDisplay => string.IsNullOrWhiteSpace(Item.SectTag) ? "通用" : Item.SectTag!;
+    public string SectColor => string.IsNullOrWhiteSpace(Item.SectColor) ? "#9B9B96" : Item.SectColor!;
+
+    public string CommandPreview
+    {
+        get
+        {
+            var firstLine = (Item.Command ?? string.Empty)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .FirstOrDefault(line => line.Length > 0) ?? string.Empty;
+            return firstLine.Length > 60 ? firstLine[..60] + "…" : firstLine;
+        }
+    }
+
+    public string UpdatedText => Item.UpdatedAt.ToString("MM-dd HH:mm");
+}
+
+/// <summary>编辑器里"门派归属"下拉的一项：FamilyName 为 null 表示通用。</summary>
+public sealed record SectChoiceViewModel(string Display, string? FamilyName, string Color);
+
+/// <summary>编辑器/左侧筛选里"标签"的一个可勾选项——同一个类型两处复用（编辑器里勾表示"这条宏挂这个标签"，
+/// 左侧筛选里勾表示"按这个标签筛选"），语义不同但形状一样。</summary>
+public sealed partial class TagChoiceViewModel : ObservableObject
+{
+    public TagChoiceViewModel(Guid id, string name, string color, bool selected)
+    {
+        Id = id;
+        Name = name;
+        Color = color;
+        IsSelected = selected;
+    }
+
+    public Guid Id { get; }
+    public string Name { get; }
+    public string Color { get; }
+
+    [ObservableProperty]
+    private bool isSelected;
+}

@@ -122,7 +122,7 @@ public sealed class CoreServiceTests
         using var temp = new TempWorkspace();
         var store = new MacroPresetStore(new PortablePaths(temp.Root));
         var first = new MacroPresetRecord(
-            1, Guid.NewGuid(), 1, "少林", "少林 / 易筋经", "#F59E0B", "a/s/r",
+            1, Guid.NewGuid(), 1, "少林", "少林 / 易筋经", "#C8922E", "a/s/r",
             true, false, new GameMacroSnapshot(1, DateTime.Now, "e30=", 0), null, DateTime.Now);
         var second = first with { Id = Guid.NewGuid(), ProfileId = 2, Name = "万花" };
 
@@ -158,17 +158,57 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
-    public void Repository_Enforces_99_Slot_Limit()
+    public void Repository_Allows_Sect_First_Slot_Numbers()
     {
         using var temp = new TempWorkspace();
         var repository = CreateRepository(temp.Root);
         var profile = repository.GetProfiles().Single();
+        var sectSlot = SectCatalog.GetSectSlotNumber("纯阳", 6);
 
-        var slot = repository.UpsertSlot(profile.Id, 99, "最后一个保存档", SaveKind.Universal, null, null);
+        var slot = repository.UpsertSlot(profile.Id, sectSlot, "纯阳预设 6", SaveKind.CharacterSpecific, null, "纯阳 / 紫霞功");
 
-        Assert.Equal(99, slot.SlotNumber);
+        Assert.Equal(sectSlot, slot.SlotNumber);
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            repository.UpsertSlot(profile.Id, 100, "超出范围", SaveKind.Universal, null, null));
+            repository.UpsertSlot(profile.Id, 1000, "超出范围", SaveKind.Universal, null, null));
+    }
+
+    [Fact]
+    public void Database_Migrates_Legacy_99_Slot_Check()
+    {
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        paths.EnsureCreated();
+        var database = new DatabaseService(paths);
+        database.Initialize();
+        using (var connection = database.OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                DROP TABLE save_slots;
+                CREATE TABLE save_slots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    profile_id INTEGER NOT NULL,
+                    slot_number INTEGER NOT NULL CHECK(slot_number BETWEEN 1 AND 99),
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    character_key TEXT NULL,
+                    sect_tag TEXT NULL,
+                    sect_color TEXT NULL,
+                    is_favorite INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(profile_id, slot_number),
+                    FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                );
+                ";
+            command.ExecuteNonQuery();
+        }
+
+        database.Initialize();
+        var repository = new ProfileRepository(database);
+        var profile = repository.GetProfiles().Single();
+        var slot = repository.UpsertSlot(profile.Id, SectCatalog.GetSectSlotNumber("段氏", 6), "段氏预设", SaveKind.CharacterSpecific, null, "段氏 / 周天功");
+
+        Assert.Equal(SectCatalog.GetSectSlotNumber("段氏", 6), slot.SlotNumber);
     }
 
     [Fact]
@@ -252,7 +292,7 @@ public sealed class CoreServiceTests
 
         Assert.NotNull(option);
         Assert.Equal("万灵", option.Sect);
-        Assert.Equal("#84CC16", option.Color);
+        Assert.Equal("#F2C81F", option.Color);
     }
 
     [Fact]
@@ -380,6 +420,307 @@ public sealed class CoreServiceTests
         Assert.Equal("万花", character.Sect);
         Assert.Null(character.Kungfu);
         Assert.Equal(98765, character.EquipmentScore);
+    }
+
+    [Fact]
+    public void MingYiDungeonCdReader_ParseProgressInfo_Parses_Real_Format_And_Skips_Malformed()
+    {
+        // 真实茗伊数据格式（从实机 dungeon_stat.v3.db 抓的样本）：多个 [mapId]={bool,...} 条目连着写。
+        var text = "{[586]={false,false,false,false,false,false},[793]={true,false,false,false,false}," +
+                    "[794]={true,true,true,true,true},[999]={},[1000]=\"not-an-array\"}";
+
+        var parsed = MingYiDungeonCdReader.ParseProgressInfo(text);
+
+        Assert.Equal(4, parsed.Count); // 999 是空数组也算合法（0 boss / 一个都没打过）
+        Assert.Equal(6, parsed[586].Count);
+        Assert.All(parsed[586], value => Assert.False(value));
+        Assert.Equal(new[] { true, false, false, false, false }, parsed[793]);
+        Assert.Equal(new[] { true, true, true, true, true }, parsed[794]);
+        Assert.Empty(parsed[999]);
+        Assert.False(parsed.ContainsKey(1000)); // 不是纯布尔数组，跳过而不是硬凑
+    }
+
+    [Fact]
+    public void MingYiDungeonCdReader_ParseProgressInfo_Empty_Or_Garbage_Returns_Empty()
+    {
+        Assert.Empty(MingYiDungeonCdReader.ParseProgressInfo(""));
+        Assert.Empty(MingYiDungeonCdReader.ParseProgressInfo("not lua at all"));
+    }
+
+    [Fact]
+    public void MingYiDungeonCdReader_ReadAll_Reads_DungeonInfo_From_Real_Schema()
+    {
+        using var temp = new TempWorkspace();
+        var statsRoot = Path.Combine(temp.Root, "interface", "my#data", "!all-users@zhcn_hd", "userdata", "role_statistics");
+        Directory.CreateDirectory(statsRoot);
+        var dbPath = Path.Combine(statsRoot, "dungeon_stat.v3.db");
+        var epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE DungeonInfo (
+                    guid NVARCHAR(20) NOT NULL,
+                    account NVARCHAR(255) NOT NULL,
+                    region NVARCHAR(20) NOT NULL,
+                    server NVARCHAR(20) NOT NULL,
+                    name NVARCHAR(20) NOT NULL,
+                    force INTEGER NOT NULL,
+                    level INTEGER NOT NULL,
+                    equip_score INTEGER NOT NULL,
+                    copy_info NVARCHAR(65535) NOT NULL,
+                    progress_info NVARCHAR(65535) NOT NULL,
+                    time INTEGER NOT NULL,
+                    extra TEXT NOT NULL,
+                    PRIMARY KEY(guid)
+                );
+                INSERT INTO DungeonInfo VALUES (
+                    'guid-1', 'Violetta0729', '电信区', '斗转星移', '甜甜小草莓酱',
+                    10, 130, 500000, '{}', '{[586]={false,true,false}}', $time, ''
+                );
+                """.Replace("$time", epoch.ToString());
+            create.ExecuteNonQuery();
+        }
+
+        var reader = new MingYiDungeonCdReader();
+        var rows = reader.ReadAll(temp.Root);
+
+        var row = Assert.Single(rows);
+        Assert.Equal("Violetta0729", row.Account);
+        Assert.Equal("电信区", row.Region);
+        Assert.Equal("斗转星移", row.Server);
+        Assert.Equal("甜甜小草莓酱", row.CharacterName);
+        Assert.Equal(586, row.MapId);
+        Assert.Equal(new[] { false, true, false }, row.BossCleared);
+        // 原文件必须保持不动（读取会先拷到临时文件），确认没有被打开写入锁死或截断。
+        Assert.True(File.Exists(dbPath));
+    }
+
+    [Fact]
+    public void MingYiDungeonCdReader_ReadAll_Finds_Db_Under_Locale_Subfolder()
+    {
+        // 复现真实目录：interface\my#data 不在游戏根正下方，而是隔着一层地区目录 zhcn_hd
+        // （真实路径 …\bin\zhcn_hd\interface\my#data）。传入的是 bin 那一层，读取器要能钻进去。
+        using var temp = new TempWorkspace();
+        var statsRoot = Path.Combine(
+            temp.Root, "zhcn_hd", "interface", "my#data", "!all-users@zhcn_hd", "userdata", "role_statistics");
+        Directory.CreateDirectory(statsRoot);
+        // 放一个会误导向下搜索的巨大兄弟目录，确认跳过 userdata 不影响结果。
+        Directory.CreateDirectory(Path.Combine(temp.Root, "zhcn_hd", "userdata", "accountA", "role1"));
+        var dbPath = Path.Combine(statsRoot, "dungeon_stat.v3.db");
+        var epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE DungeonInfo (
+                    guid NVARCHAR(20) NOT NULL, account NVARCHAR(255) NOT NULL,
+                    region NVARCHAR(20) NOT NULL, server NVARCHAR(20) NOT NULL,
+                    name NVARCHAR(20) NOT NULL, force INTEGER NOT NULL, level INTEGER NOT NULL,
+                    equip_score INTEGER NOT NULL, copy_info NVARCHAR(65535) NOT NULL,
+                    progress_info NVARCHAR(65535) NOT NULL, time INTEGER NOT NULL, extra TEXT NOT NULL,
+                    PRIMARY KEY(guid)
+                );
+                INSERT INTO DungeonInfo VALUES (
+                    'guid-1', 'acc', '电信区', '斗转星移', '燃灯续昼',
+                    10, 130, 500000, '{}', '{[586]={true,true,false}}', $time, ''
+                );
+                """.Replace("$time", epoch.ToString());
+            create.ExecuteNonQuery();
+        }
+
+        Assert.NotNull(MingYiDungeonCdReader.FindDatabasePath(temp.Root));
+
+        var reader = new MingYiDungeonCdReader();
+        var row = Assert.Single(reader.ReadAll(temp.Root));
+        Assert.Equal("燃灯续昼", row.CharacterName);
+        Assert.Equal(586, row.MapId);
+        Assert.Equal(new[] { true, true, false }, row.BossCleared);
+    }
+
+    [Fact]
+    public void MingYiDungeonCdReader_ReadAll_Returns_Empty_When_No_Database_Found()
+    {
+        using var temp = new TempWorkspace();
+        var reader = new MingYiDungeonCdReader();
+        Assert.Empty(reader.ReadAll(temp.Root));
+    }
+
+    [Fact]
+    public void DungeonCatalog_Parse_Resolves_MapId_To_Raid_Mode_And_Bosses()
+    {
+        // jx3box fb_map.json 结构：{ 资料片: { name, dungeon: { 副本: { name, maps:[{map_id,mode}], boss:[...] } } } }
+        const string json = """
+            {
+              "丝路风语": {
+                "name": "丝路风语",
+                "dungeon": {
+                  "阆风悬城": {
+                    "name": "阆风悬城",
+                    "maps": [
+                      { "map_id": "793", "mode": "10人普通" },
+                      { "map_id": "795", "mode": "25人英雄" }
+                    ],
+                    "boss": ["笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁"]
+                  }
+                }
+              }
+            }
+            """;
+
+        var catalog = DungeonCatalog.Parse(json);
+
+        Assert.True(catalog.TryGet(793, out var normal));
+        Assert.Equal("阆风悬城", normal.Raid);
+        Assert.Equal("10人普通", normal.Mode);
+        Assert.Equal("阆风悬城·10人普通", normal.Label);
+        Assert.Equal(5, normal.Bosses.Count);
+        Assert.Equal("笑妆娘", normal.Bosses[0]);
+
+        Assert.True(catalog.TryGet(795, out var heroic));
+        Assert.Equal("阆风悬城·25人英雄", heroic.Label);
+        Assert.Equal(new[] { "笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁" }, heroic.Bosses);
+
+        Assert.False(catalog.TryGet(999999, out _));
+        Assert.Equal(heroic.Bosses, catalog.BossesForLabel("阆风悬城·25人英雄"));
+    }
+
+    [Fact]
+    public void DungeonCatalog_Embedded_Snapshot_Loads_And_Resolves_Known_Maps()
+    {
+        // 内嵌的 jx3box 快照必须能加载，并把真实 mapId 解析成正确的副本+难度（不用联网也可用）。
+        var catalog = DungeonCatalog.Load();
+        Assert.True(catalog.Count > 0);
+
+        Assert.True(catalog.TryGet(793, out var lfxc));
+        Assert.Equal("阆风悬城·10人普通", lfxc.Label);
+        Assert.True(catalog.TryGet(795, out var lfxcHeroic));
+        Assert.Equal("阆风悬城·25人英雄", lfxcHeroic.Label);
+        Assert.True(catalog.TryGet(559, out var lydz));
+        Assert.Equal("雷域大泽", lydz.Raid);
+        Assert.Equal(6, lydz.Bosses.Count);
+    }
+
+    [Fact]
+    public void DungeonCatalog_Groups_TeamRaids_By_Season_Newest_First()
+    {
+        const string json = """
+            {
+              "丝路风语": {
+                "name": "丝路风语", "level": "130",
+                "dungeon": {
+                  "阆风悬城": {
+                    "name": "阆风悬城",
+                    "maps": [
+                      { "map_id": "793", "mode": "10人普通" },
+                      { "map_id": "795", "mode": "25人英雄" }
+                    ],
+                    "boss": ["笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁"]
+                  },
+                  "天龙寺": {
+                    "name": "天龙寺",
+                    "maps": [ { "map_id": "801", "mode": "5人普通" } ],
+                    "boss": ["a", "b", "c"]
+                  }
+                }
+              },
+              "横刀断浪": {
+                "name": "横刀断浪", "level": "120",
+                "dungeon": {
+                  "西津渡": {
+                    "name": "西津渡",
+                    "maps": [ { "map_id": "586", "mode": "10人普通" } ],
+                    "boss": ["张景超", "刘展", "苏凤楼", "韩敬青", "藤原佑野", "李重茂"]
+                  }
+                }
+              }
+            }
+            """;
+
+        var catalog = DungeonCatalog.Parse(json);
+
+        // 越新的赛季（level 越大）排越前。
+        Assert.Equal(new[] { "丝路风语", "横刀断浪" }, catalog.Seasons.Select(season => season.Name).ToArray());
+
+        // 只收团队副本(10/25人)：5 人的天龙寺被排除。
+        var current = catalog.Seasons[0];
+        Assert.Equal(new[] { "阆风悬城·10人普通", "阆风悬城·25人英雄" }, current.TeamRaids.Select(raid => raid.Label).ToArray());
+        Assert.All(current.TeamRaids, raid => Assert.Equal(5, raid.Bosses.Count));
+
+        Assert.False(DungeonCatalog.IsTeamMode("5人英雄"));
+        Assert.True(DungeonCatalog.IsTeamMode("25人挑战"));
+    }
+
+    [Fact]
+    public void DungeonCatalog_DefaultView_Is_The_Fixed_13_Column_List()
+    {
+        // 默认视角 = 阆10/阆n/阆h/阆m(元心殿) + 弓h + 冷九武西河雷达白 各 10 人。
+        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城", "10人普通"));
+        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城", "25人普通"));
+        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城", "25人英雄"));
+        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城·元心殿", "25人挑战"));
+        Assert.True(DungeonCatalog.IsDefaultViewMode("会战弓月城", "25人英雄"));
+        Assert.True(DungeonCatalog.IsDefaultViewMode("西津渡", "10人普通"));
+        Assert.True(DungeonCatalog.IsDefaultViewMode("白帝江关", "10人普通"));
+
+        // 不在清单里的：太极宫/一之窟 10 人、弓月 10/25 普通、别的副本 25 人。
+        Assert.False(DungeonCatalog.IsDefaultViewMode("太极宫", "10人普通"));
+        Assert.False(DungeonCatalog.IsDefaultViewMode("一之窟", "10人普通"));
+        Assert.False(DungeonCatalog.IsDefaultViewMode("会战弓月城", "10人普通"));
+        Assert.False(DungeonCatalog.IsDefaultViewMode("会战弓月城", "25人普通"));
+        Assert.False(DungeonCatalog.IsDefaultViewMode("西津渡", "25人英雄"));
+
+        // 13 列，且每个 label 都能在内嵌真实数据里找到（防止写错副本/难度名）。
+        Assert.Equal(13, DungeonCatalog.DefaultViewLabels.Count);
+        var catalog = DungeonCatalog.Load();
+        foreach (var label in DungeonCatalog.DefaultViewLabels)
+        {
+            Assert.True(catalog.FindTeamRaid(label) is not null, $"默认视角 label 在数据里找不到：{label}");
+        }
+    }
+
+    [Fact]
+    public void DungeonCatalog_ColumnLabel_Abbreviates_Raid_And_Suffixes_Difficulty()
+    {
+        // 简称 + 难度后缀：10 人不写后缀，25 普通=n，英雄=h，挑战=m。
+        Assert.Equal("阆", DungeonCatalog.ColumnLabel("阆风悬城", "10人普通"));
+        Assert.Equal("阆n", DungeonCatalog.ColumnLabel("阆风悬城", "25人普通"));
+        Assert.Equal("阆h", DungeonCatalog.ColumnLabel("阆风悬城", "25人英雄"));
+        Assert.Equal("阆m", DungeonCatalog.ColumnLabel("阆风悬城·元心殿", "25人挑战"));
+        Assert.Equal("弓h", DungeonCatalog.ColumnLabel("会战弓月城", "25人英雄"));
+        Assert.Equal("缚", DungeonCatalog.AbbreviateRaid("缚罪之渊"));
+        Assert.Equal("冷", DungeonCatalog.ColumnLabel("冷龙峰", "10人普通"));
+
+        Assert.Equal("", DungeonCatalog.ModeSuffix("10人普通"));
+        Assert.Equal("n", DungeonCatalog.ModeSuffix("25人普通"));
+        Assert.Equal("h", DungeonCatalog.ModeSuffix("25人英雄"));
+        Assert.Equal("m", DungeonCatalog.ModeSuffix("25人挑战"));
+    }
+
+    [Fact]
+    public void DungeonMapNameStore_Persists_Mapping_Across_Instances()
+    {
+        using var temp = new TempWorkspace();
+        var path = Path.Combine(temp.Root, "dungeon_map_names.json");
+
+        var store = new DungeonMapNameStore(path);
+        Assert.Empty(store.Load());
+
+        store.SetName(586, "会战弓月城");
+        store.SetName(794, "阆风悬城·元心殿");
+
+        // 新实例重新从磁盘加载，验证真的落盘了而不是只停在内存。
+        var reloaded = new DungeonMapNameStore(path);
+        var loaded = reloaded.Load();
+        Assert.Equal(2, loaded.Count);
+        Assert.Equal("会战弓月城", loaded[586]);
+        Assert.Equal("阆风悬城·元心殿", loaded[794]);
+
+        // 覆盖已有编号的名字（用户改口/纠正）应该直接更新，不是追加。
+        reloaded.SetName(586, "缚罪之渊");
+        Assert.Equal("缚罪之渊", new DungeonMapNameStore(path).Load()[586]);
     }
 
     [Fact]
@@ -599,7 +940,7 @@ public sealed class CoreServiceTests
 
         var backup = backupService.CreateBackup(
             profile, 1, "macro", SaveKind.CharacterSpecific, source,
-            new[] { ConfigModule.Macros }, "少林 / 易筋经", "#F59E0B", "macro only");
+            new[] { ConfigModule.Macros }, "少林 / 易筋经", "#C8922E", "macro only");
         var manifest = backupService.ReadManifest(backup.PackagePath);
         backupService.RestoreBackup(backup.PackagePath, target, new[] { ConfigModule.Macros });
 
@@ -659,6 +1000,424 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void MacroBankStore_Saves_And_Loads_Items_And_Tags()
+    {
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        var cndk = new CndkLuaFile();
+        var macroService = new GameMacroService(cndk);
+        var store = new MacroBankStore(paths, new MacroPresetStore(paths), macroService);
+
+        var tag = new MacroBankTag(Guid.NewGuid(), "输出", "#7FB685");
+        var item = new MacroBankItem(
+            2, Guid.NewGuid(), 7, "一键连招", "", "/cast 技能A\n/cast 技能B", 0,
+            "少林", "#C8922E", new[] { tag.Id }, "acc/server/role", DateTime.Now, DateTime.Now);
+        var document = MacroBankDocument.Empty();
+        document.Tags.Add(tag);
+        document.Items.Add(item);
+        store.Save(7, document);
+
+        var loaded = store.Load(7);
+        Assert.Single(loaded.Tags);
+        Assert.Equal("输出", loaded.Tags[0].Name);
+        var loadedItem = Assert.Single(loaded.Items);
+        Assert.Equal("一键连招", loadedItem.Name);
+        Assert.Equal("少林", loadedItem.SectTag);
+        Assert.Equal(tag.Id, Assert.Single(loadedItem.TagIds));
+        Assert.Contains("/cast 技能A", loadedItem.Command);
+    }
+
+    [Fact]
+    public void MacroBankStore_Migrates_Legacy_Folder_Schema_Into_Tags()
+    {
+        // 用户在文件夹模型(Version 1)阶段真的导入过宏、建过文件夹——升级到标签模型(Version 2)不能把
+        // 这些数据丢了：每个文件夹变成同名同色的标签，条目原来的 FolderId 变成它唯一的 TagId。
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        var cndk = new CndkLuaFile();
+        var macroService = new GameMacroService(cndk);
+        var store = new MacroBankStore(paths, new MacroPresetStore(paths), macroService);
+        var bankPath = Path.Combine(paths.MacroPresetDirectory, "bank", "7.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(bankPath)!);
+
+        var folderId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var legacyJson = $$"""
+        {
+          "Version": 1,
+          "Folders": [ { "Id": "{{folderId}}", "Name": "输出宏", "Color": "#7FB685" } ],
+          "Items": [
+            {
+              "Version": 1, "Id": "{{itemId}}", "ProfileId": 7, "Name": "一键连招",
+              "Description": "", "Command": "/cast 技能A", "Icon": 0,
+              "SectTag": "少林", "SectColor": "#C8922E", "FolderId": "{{folderId}}",
+              "SourceCharacterKey": null, "CreatedAt": "2026-01-01T00:00:00", "UpdatedAt": "2026-01-01T00:00:00"
+            }
+          ]
+        }
+        """;
+        File.WriteAllText(bankPath, legacyJson);
+
+        var migrated = store.Load(7);
+
+        var tag = Assert.Single(migrated.Tags);
+        Assert.Equal("输出宏", tag.Name);
+        Assert.Equal("#7FB685", tag.Color);
+        var item = Assert.Single(migrated.Items);
+        Assert.Equal("一键连招", item.Name);
+        Assert.Equal(tag.Id, Assert.Single(item.TagIds));
+        Assert.Equal(2, migrated.Version);
+
+        // 迁移后已落盘为新 schema，第二次加载直接读，不再重复迁移（也不会再丢数据）。
+        var reloaded = store.Load(7);
+        Assert.Single(reloaded.Tags);
+        Assert.Single(reloaded.Items);
+    }
+
+    [Fact]
+    public void MacroBankStore_Roundtrips_SortOrder()
+    {
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        var cndk = new CndkLuaFile();
+        var store = new MacroBankStore(paths, new MacroPresetStore(paths), new GameMacroService(cndk));
+
+        var document = MacroBankDocument.Empty();
+        document.Items.Add(new MacroBankItem(2, Guid.NewGuid(), 7, "B", "", "/cast b", 0, null, null, Array.Empty<Guid>(), null, DateTime.Now, DateTime.Now, SortOrder: 1));
+        document.Items.Add(new MacroBankItem(2, Guid.NewGuid(), 7, "A", "", "/cast a", 0, null, null, Array.Empty<Guid>(), null, DateTime.Now, DateTime.Now, SortOrder: 0));
+        store.Save(7, document);
+
+        var loaded = store.Load(7);
+        // "A" 的 SortOrder=0 排在前面，尽管字母序上跟名字没关系（拖拽排序不是按名字）。
+        Assert.Equal("A", loaded.Items.OrderBy(i => i.SortOrder).First().Name);
+        Assert.Equal("B", loaded.Items.OrderBy(i => i.SortOrder).Last().Name);
+    }
+
+    [Fact]
+    public void MacroBankStore_Backfills_SortOrder_For_Data_Saved_Before_The_Field_Existed()
+    {
+        // 拖拽排序是后加的字段；已经存在磁盘上的旧 Version 2 数据里 SortOrder 全是默认值 0，
+        // 加载时应该按当前数组顺序回填一次（不重新洗牌、不用每次加载都重跑）。
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        var cndk = new CndkLuaFile();
+        var store = new MacroBankStore(paths, new MacroPresetStore(paths), new GameMacroService(cndk));
+        var bankPath = Path.Combine(paths.MacroPresetDirectory, "bank", "7.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(bankPath)!);
+
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var json = $$"""
+        {
+          "Version": 2, "Tags": [],
+          "Items": [
+            { "Version": 2, "Id": "{{firstId}}", "ProfileId": 7, "Name": "先建的", "Description": "",
+              "Command": "/cast x", "Icon": 0, "SectTag": null, "SectColor": null, "TagIds": [],
+              "SourceCharacterKey": null, "CreatedAt": "2026-01-01T00:00:00", "UpdatedAt": "2026-01-01T00:00:00" },
+            { "Version": 2, "Id": "{{secondId}}", "ProfileId": 7, "Name": "后建的", "Description": "",
+              "Command": "/cast y", "Icon": 0, "SectTag": null, "SectColor": null, "TagIds": [],
+              "SourceCharacterKey": null, "CreatedAt": "2026-01-02T00:00:00", "UpdatedAt": "2026-01-02T00:00:00" }
+          ]
+        }
+        """;
+        File.WriteAllText(bankPath, json);
+
+        var loaded = store.Load(7);
+        var ordered = loaded.Items.OrderBy(i => i.SortOrder).ToList();
+        Assert.Equal("先建的", ordered[0].Name);
+        Assert.Equal("后建的", ordered[1].Name);
+        Assert.NotEqual(ordered[0].SortOrder, ordered[1].SortOrder);
+    }
+
+    [Fact]
+    public void MacroBankStore_Migrates_Legacy_Presets_Into_Bank_Once()
+    {
+        // 旧的"宏预设"要在首次加载时炸开成宏库条目（按预设门派归类），且只迁一次。
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        var cndk = new CndkLuaFile();
+        var macroService = new GameMacroService(cndk);
+        var legacy = new MacroPresetStore(paths);
+
+        var snapshot = macroService.CreateSnapshotFromEntries(new[]
+        {
+            new GameMacroEntry(1, "起手", "", "/cast 开山", 0, "{}"),
+            new GameMacroEntry(2, "爆发", "", "/cast 怒海", 0, "{}")
+        });
+        legacy.Save(new MacroPresetRecord(
+            1, Guid.NewGuid(), 7, "少林预设", "少林", "#C8922E", "acc/server/role",
+            true, false, snapshot, null, DateTime.Now));
+
+        var store = new MacroBankStore(paths, legacy, macroService);
+        var bank = store.Load(7);
+
+        Assert.Equal(2, bank.Items.Count);
+        Assert.All(bank.Items, item => Assert.Equal("少林", item.SectTag));
+        Assert.Contains(bank.Items, item => item.Name == "起手" && item.Command == "/cast 开山");
+
+        // 二次加载读的是已落盘的 bank，不重复迁移
+        bank.Items.RemoveAt(0);
+        store.Save(7, bank);
+        var reloaded = store.Load(7);
+        Assert.Single(reloaded.Items);
+    }
+
+    [Fact]
+    public void UserPrefs_SplitTopLevel_Handles_Nested_Tables_And_Strings()
+    {
+        var lua = @"return {[""Hotkey/1""]={11,""a,b\""}c""},[""UISetting_BoolValues/X""]=true,[""OnlineFrameAnchor/Chat""]={x=1,y={2,3}}}";
+        var (prefix, entries, suffix) = UserPrefsSectionService.SplitTopLevel(lua);
+
+        Assert.Equal(3, entries.Count);
+        Assert.Equal("Hotkey/1", entries[0].Key);
+        Assert.Contains(@"""a,b\""}c""", entries[0].Text);
+        Assert.Equal("UISetting_BoolValues/X", entries[1].Key);
+        Assert.Equal("OnlineFrameAnchor/Chat", entries[2].Key);
+        Assert.StartsWith("return {", prefix);
+        Assert.Equal("}", suffix);
+    }
+
+    [Fact]
+    public void UserPrefs_MergeSections_Replaces_Selected_Group_Keeps_Rest()
+    {
+        var target = @"return {[""Hotkey/1""]={1},[""Hotkey/9""]={9},[""UISetting_BoolValues/X""]=false,[""ActionBar1_Page1/1""]={0}}";
+        var source = @"return {[""Hotkey/1""]={100},[""UISetting_BoolValues/X""]=true,[""ActionBar1_Page1/1""]={5,9005}}";
+
+        var merged = UserPrefsSectionService.MergeSections(target, source, new[] { ConfigModule.KeyBindings });
+
+        // 快捷键组整体换新：Hotkey/1 换成 source 的，target 独有的 Hotkey/9 被清掉（同组整体替换）
+        Assert.Contains(@"[""Hotkey/1""]={100}", merged);
+        Assert.DoesNotContain(@"[""Hotkey/9""]", merged);
+        // 没勾的组保持 target 原样
+        Assert.Contains(@"[""UISetting_BoolValues/X""]=false", merged);
+        // ActionBar 永远不归这里管
+        Assert.Contains(@"[""ActionBar1_Page1/1""]={0}", merged);
+    }
+
+    [Fact]
+    public void Restore_Without_FullDump_Merges_Selected_Sections_From_Package_Dump()
+    {
+        // 回归用户实测场景：从"完整预设"只勾 界面布局+快捷键 覆盖到另一个角色——
+        // 以前 dump 是不可拆整体、什么都不会写；现在应按组合并进目标 dump。
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+        var cndk = new CndkLuaFile();
+
+        var sourcePath = Path.Combine(temp.Root, "source");
+        var targetPath = Path.Combine(temp.Root, "target");
+        Directory.CreateDirectory(sourcePath);
+        Directory.CreateDirectory(targetPath);
+        cndk.WritePayloadText(Path.Combine(sourcePath, "userpreferences.jx3dat"),
+            @"return {[""Hotkey/1""]={100},[""OnlineFrameAnchor/Chat""]={9,9},[""UISetting_BoolValues/X""]=true,[""ActionBar1_Page1/1""]={5,9005}}");
+        cndk.WritePayloadText(Path.Combine(targetPath, "userpreferences.jx3dat"),
+            @"return {[""Hotkey/1""]={1},[""OnlineFrameAnchor/Chat""]={0,0},[""UISetting_BoolValues/X""]=false,[""ActionBar1_Page1/1""]={0}}");
+        cndk.WritePayloadText(Path.Combine(targetPath, "custom.dat"),
+            "return {{k=\"g_Macro\",v={{szName=\"mine\",szMacro=\"/cast mine\"}}}}}");
+
+        var source = new CharacterConfig("acc", "server", "sourceRole", sourcePath, Array.Empty<string>());
+        var target = new CharacterConfig("acc", "server", "targetRole", targetPath, Array.Empty<string>());
+
+        var backup = backupService.CreateBackup(
+            profile, 1, "完整预设", SaveKind.CharacterSpecific, source,
+            new[] { ConfigModule.UiLayout, ConfigModule.KeyBindings, ConfigModule.DisplayChatAddon,
+                    ConfigModule.Macros, ConfigModule.ActionButtons, ConfigModule.FullDump },
+            null, null, "full preset");
+
+        backupService.RestoreBackup(backup.PackagePath, target,
+            new[] { ConfigModule.UiLayout, ConfigModule.KeyBindings });
+
+        var restored = cndk.ReadPayloadText(Path.Combine(targetPath, "userpreferences.jx3dat"));
+        Assert.Contains(@"[""Hotkey/1""]={100}", restored);            // 快捷键来了
+        Assert.Contains(@"[""OnlineFrameAnchor/Chat""]={9,9}", restored); // 界面布局来了
+        Assert.Contains(@"[""UISetting_BoolValues/X""]=false", restored); // 没勾显示聊天：保持自己的
+        Assert.Contains(@"[""ActionBar1_Page1/1""]={0}", restored);       // 没勾技能按钮：动作栏不动
+        // 宏没勾：custom.dat 原封不动
+        var macro = cndk.ReadPayloadText(Path.Combine(targetPath, "custom.dat"));
+        Assert.Contains("/cast mine", macro);
+    }
+
+    [Fact]
+    public void Plugin_Config_Backup_And_Restore_Round_Trips_Between_Clients()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+
+        // 来源客户端：edition/userdata/acc/server/role + edition/interface/{JX#DATA,my#data/xx/config}
+        var srcEdition = Path.Combine(temp.Root, "clientA", "zhcn_hd");
+        var srcChar = Path.Combine(srcEdition, "userdata", "acc", "server", "roleA");
+        Directory.CreateDirectory(srcChar);
+        File.WriteAllText(Path.Combine(srcChar, "ui_layout.ini"), "ui");
+        Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "JX#DATA"));
+        File.WriteAllText(Path.Combine(srcEdition, "interface", "JX#DATA", "jx.ini"), "jianxin config");
+        Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "config"));
+        File.WriteAllText(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "config", "my.jx3dat"), "mingyi config");
+        // 大垃圾目录不应被打包
+        Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "userdata", "chat_log"));
+        File.WriteAllText(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "userdata", "chat_log", "big.log"), "junk");
+
+        // 目标客户端（另一个 edition 树）
+        var dstEdition = Path.Combine(temp.Root, "clientB", "zhcn_hd");
+        var dstChar = Path.Combine(dstEdition, "userdata", "acc", "server", "roleB");
+        Directory.CreateDirectory(dstChar);
+        Directory.CreateDirectory(Path.Combine(dstEdition, "interface"));
+
+        var source = new CharacterConfig("acc", "server", "roleA", srcChar, Array.Empty<string>());
+        var target = new CharacterConfig("acc", "server", "roleB", dstChar, Array.Empty<string>());
+
+        var backup = backupService.CreateBackup(
+            profile, 1, "插件", SaveKind.CharacterSpecific, source,
+            new[] { ConfigModule.UiLayout, ConfigModule.MingYiPlugin, ConfigModule.JianXinPlugin },
+            null, null, "plugin config");
+
+        var manifest = backupService.ReadManifest(backup.PackagePath);
+        Assert.Contains(manifest.Files, file => file.RelativePath == "plugin/JX#DATA/jx.ini" && file.Module == ConfigModule.JianXinPlugin);
+        Assert.Contains(manifest.Files, file => file.RelativePath == "plugin/my#data/acc@zhcn_hd/config/my.jx3dat" && file.Module == ConfigModule.MingYiPlugin);
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath.Contains("chat_log"));
+
+        backupService.RestoreBackup(backup.PackagePath, target,
+            new[] { ConfigModule.MingYiPlugin, ConfigModule.JianXinPlugin });
+
+        Assert.Equal("jianxin config", File.ReadAllText(Path.Combine(dstEdition, "interface", "JX#DATA", "jx.ini")));
+        Assert.Equal("mingyi config", File.ReadAllText(Path.Combine(dstEdition, "interface", "my#data", "acc@zhcn_hd", "config", "my.jx3dat")));
+        // 插件文件绝不能落进角色目录
+        Assert.False(File.Exists(Path.Combine(dstChar, "plugin", "JX#DATA", "jx.ini")));
+    }
+
+    [Fact]
+    public void Restore_Debris_Bak_Files_Are_Classified_By_Their_Base_Name_And_Flagged()
+    {
+        var classifier = new ConfigClassifier();
+        // 残留副本按本体分类：宏的 bak 就是宏，不能落到低风险的显示/聊天/插件。
+        Assert.Equal(ConfigModule.Macros, classifier.Classify("custom.dat.20260620123008683.bak"));
+        Assert.Equal(ConfigModule.Macros, classifier.Classify("custom.dat.addon"));
+        Assert.Equal(ConfigModule.Macros, classifier.Classify("custom.dat.addon.20260627201319649.bak"));
+        Assert.Equal(ConfigModule.FullDump, classifier.Classify("userpreferences/2026-06-16_14-24-30.dump.20260706205747114.bak"));
+        Assert.Equal(ConfigModule.KeyBindings, classifier.Classify("hotkey.data.20260620123008696.bak"));
+
+        Assert.True(ConfigClassifier.IsRestoreDebris("custom.dat.20260620123008683.bak"));
+        Assert.True(ConfigClassifier.IsRestoreDebris(".custom.dat.abc123.tmp"));
+        Assert.False(ConfigClassifier.IsRestoreDebris("custom.dat"));
+        Assert.False(ConfigClassifier.IsRestoreDebris("custom.dat.addon"));
+        Assert.False(ConfigClassifier.IsRestoreDebris("hotkey_newback0.txt"));
+    }
+
+    [Fact]
+    public void Backup_Excludes_Restore_Debris_Even_When_All_Modules_Selected()
+    {
+        // 恢复留下的 .bak/.tmp 是宏/dump 的完整副本，绝不能进备份包——
+        // 否则会顶着别的模块分类在下次覆盖时偷偷写回目标。（回归：恢复残留泄漏）
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+
+        var sourcePath = Path.Combine(temp.Root, "source");
+        Directory.CreateDirectory(Path.Combine(sourcePath, "userpreferences"));
+        File.WriteAllText(Path.Combine(sourcePath, "ui_layout.ini"), "safe ui");
+        File.WriteAllText(Path.Combine(sourcePath, "custom.dat.20260620123008683.bak"), "macro copy");
+        File.WriteAllText(Path.Combine(sourcePath, "hotkey.data.20260620123008696.bak"), "key copy");
+        File.WriteAllText(Path.Combine(sourcePath, "userpreferences", "a.dump.20260706205747114.bak"), "dump copy");
+        File.WriteAllText(Path.Combine(sourcePath, ".custom.dat.deadbeef.tmp"), "tmp");
+
+        var source = new CharacterConfig("acc", "server", "role", sourcePath, Array.Empty<string>());
+        var backup = backupService.CreateBackup(
+            profile, 1, "全量", SaveKind.CharacterSpecific, source,
+            new[] { ConfigModule.UiLayout, ConfigModule.KeyBindings, ConfigModule.DisplayChatAddon,
+                    ConfigModule.Macros, ConfigModule.ActionButtons, ConfigModule.FullDump },
+            null, null, "all modules");
+
+        var manifest = backupService.ReadManifest(backup.PackagePath);
+        Assert.Contains(manifest.Files, file => file.RelativePath == "ui_layout.ini");
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath.EndsWith(".bak", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void CleanRestoreDebris_Recycles_Bak_And_Tmp_But_Keeps_Real_Files()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var backupService = CreateBackupService(temp.Root, repository);
+
+        var characterPath = Path.Combine(temp.Root, "char");
+        Directory.CreateDirectory(Path.Combine(characterPath, "userpreferences"));
+        File.WriteAllText(Path.Combine(characterPath, "custom.dat"), "real macro");
+        File.WriteAllText(Path.Combine(characterPath, "custom.dat.20260620.bak"), "old copy");
+        File.WriteAllText(Path.Combine(characterPath, "hotkey.data.pre-restore.bak"), "old copy");
+        File.WriteAllText(Path.Combine(characterPath, "userpreferences", "a.dump.123.bak"), "old copy");
+        File.WriteAllText(Path.Combine(characterPath, "hotkey_newback0.txt"), "game file");
+
+        var cleaned = backupService.CleanRestoreDebris(characterPath);
+
+        Assert.Equal(3, cleaned);
+        Assert.True(File.Exists(Path.Combine(characterPath, "custom.dat")));
+        Assert.True(File.Exists(Path.Combine(characterPath, "hotkey_newback0.txt")));
+        Assert.False(File.Exists(Path.Combine(characterPath, "custom.dat.20260620.bak")));
+        Assert.False(File.Exists(Path.Combine(characterPath, "hotkey.data.pre-restore.bak")));
+    }
+
+    [Fact]
+    public void Backup_With_ActionButtons_Or_Macros_Selected_But_Source_Missing_Skips_Without_Throwing()
+    {
+        // 服务器同步的角色：本地没有 userpreferences.jx3dat / custom.dat。即使勾了高风险的
+        // 技能/动作按钮 + 宏，也不应抛异常把整个备份废掉，只是跳过这两个模块。（回归 #4）
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+
+        var sourcePath = Path.Combine(temp.Root, "sync-source");
+        Directory.CreateDirectory(sourcePath);
+        File.WriteAllText(Path.Combine(sourcePath, "ui_layout.ini"), "safe ui");
+
+        var source = new CharacterConfig("acc", "server", "syncRole", sourcePath, Array.Empty<string>());
+
+        var backup = backupService.CreateBackup(
+            profile, 1, "混合档", SaveKind.CharacterSpecific, source,
+            new[] { ConfigModule.UiLayout, ConfigModule.ActionButtons, ConfigModule.Macros },
+            null, null, "server-synced source");
+
+        var manifest = backupService.ReadManifest(backup.PackagePath);
+        Assert.Contains(manifest.Files, file => file.RelativePath == "ui_layout.ini");
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath == "special/skill-placement.json");
+        Assert.DoesNotContain(manifest.Files, file => file.RelativePath == "special/macros.json");
+    }
+
+    [Fact]
+    public void Restore_With_Missing_ActionButtons_And_Macros_Skips_Them_Without_Throwing()
+    {
+        // 备份包里只有界面布局，恢复时却勾了技能/动作按钮 + 宏——不应抛异常，界面照常写入、
+        // 缺的两个模块跳过。（回归 #4：以前 RestoreBackup 会因缺技能快照 / 宏数据直接抛异常）
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+
+        var sourcePath = Path.Combine(temp.Root, "source");
+        var targetPath = Path.Combine(temp.Root, "target");
+        Directory.CreateDirectory(sourcePath);
+        Directory.CreateDirectory(targetPath);
+        File.WriteAllText(Path.Combine(sourcePath, "ui_layout.ini"), "safe ui");
+        File.WriteAllText(Path.Combine(targetPath, "ui_layout.ini"), "old ui");
+
+        var source = new CharacterConfig("acc", "server", "sourceRole", sourcePath, Array.Empty<string>());
+        var target = new CharacterConfig("acc", "server", "targetRole", targetPath, Array.Empty<string>());
+
+        var backup = backupService.CreateBackup(
+            profile, 1, "只界面", SaveKind.Universal, source,
+            new[] { ConfigModule.UiLayout }, null, null, "ui only");
+
+        backupService.RestoreBackup(backup.PackagePath, target,
+            new[] { ConfigModule.UiLayout, ConfigModule.ActionButtons, ConfigModule.Macros });
+
+        Assert.Equal("safe ui", File.ReadAllText(Path.Combine(targetPath, "ui_layout.ini")));
+    }
+
+    [Fact]
     public void AutoSnapshot_Adds_Character_History_Without_Creating_SaveSlot()
     {
         using var temp = new TempWorkspace();
@@ -682,6 +1441,66 @@ public sealed class CoreServiceTests
             version.Kind == SaveKind.AutoSnapshot
             && version.SlotNumber == 0
             && version.SourcePath == targetPath);
+    }
+
+    [Fact]
+    public void AutoSnapshot_Prunes_To_Five_Per_Character()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+        var targetPath = Path.Combine(temp.Root, "target");
+        Directory.CreateDirectory(targetPath);
+        File.WriteAllText(Path.Combine(targetPath, "ui_layout.ini"), "safe ui");
+        var target = new CharacterConfig("acc", "server", "targetRole", targetPath, Array.Empty<string>());
+
+        for (var index = 0; index < 7; index++)
+        {
+            backupService.CreateAutoSnapshot(profile, target, "before restore " + index);
+        }
+
+        var versions = repository.GetRecentBackups(profile.Id, 20)
+            .Where(version => version.Kind == SaveKind.AutoSnapshot
+                && version.SlotNumber == 0
+                && version.SourcePath == targetPath)
+            .ToList();
+
+        Assert.Equal(5, versions.Count);
+    }
+
+    [Fact]
+    public void SectPreset_Backups_Prune_To_Ten_Per_Slot()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+        var sourcePath = Path.Combine(temp.Root, "source");
+        Directory.CreateDirectory(sourcePath);
+        File.WriteAllText(Path.Combine(sourcePath, "ui_layout.ini"), "safe ui");
+        var source = new CharacterConfig("acc", "server", "role", sourcePath, Array.Empty<string>(), "少林", "易筋经");
+        var slotNumber = SectCatalog.GetSectSlotNumber("少林", 1);
+
+        for (var index = 0; index < 12; index++)
+        {
+            backupService.CreateBackup(
+                profile,
+                slotNumber,
+                "少林预设",
+                SaveKind.CharacterSpecific,
+                source,
+                [ConfigModule.UiLayout],
+                "少林 / 易筋经",
+                "#C8922E",
+                "sect preset " + index);
+        }
+
+        var versions = repository.GetRecentBackups(profile.Id, 20)
+            .Where(version => version.SlotNumber == slotNumber)
+            .ToList();
+
+        Assert.Equal(10, versions.Count);
     }
 
     [Fact]

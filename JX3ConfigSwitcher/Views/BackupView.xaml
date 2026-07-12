@@ -7,28 +7,34 @@
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType">
     <UserControl.Resources>
-        <SolidColorBrush x:Key="AppBackground" Color="#303030"/>
-        <SolidColorBrush x:Key="PanelBrush" Color="#CC3A3A3A"/>
-        <SolidColorBrush x:Key="PanelAltBrush" Color="#B83F3F3F"/>
-        <SolidColorBrush x:Key="InputBrush" Color="#CC262626"/>
-        <SolidColorBrush x:Key="InputHoverBrush" Color="#D6474747"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#595959"/>
-        <SolidColorBrush x:Key="LineStrongBrush" Color="#747474"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#C8A24B"/>
-        <SolidColorBrush x:Key="AccentTextBrush" Color="#071018"/>
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#80606A73"/>
-        <SolidColorBrush x:Key="DangerBrush" Color="#F05D6A"/>
-        <SolidColorBrush x:Key="DangerSoftBrush" Color="#4A1E28"/>
-        <SolidColorBrush x:Key="TextBrush" Color="#E8EEF8"/>
-        <SolidColorBrush x:Key="MutedBrush" Color="#99A6BA"/>
-        <SolidColorBrush x:Key="SubtleBrush" Color="#6F7D91"/>
-        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#6ED7FF"/>
-        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#071018"/>
-        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#18384A"/>
+        <SolidColorBrush x:Key="AppBackground" Color="#372E2A"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#CC3B3531"/>
+        <SolidColorBrush x:Key="PanelAltBrush" Color="#B83B3835"/>
+        <SolidColorBrush x:Key="InputBrush" Color="#CC322824"/>
+        <SolidColorBrush x:Key="InputHoverBrush" Color="#D63C3733"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#665D52"/>
+        <SolidColorBrush x:Key="LineStrongBrush" Color="#847A6C"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#CC785C"/>
+        <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#80CC785C"/>
+        <SolidColorBrush x:Key="DangerBrush" Color="#D45B57"/>
+        <SolidColorBrush x:Key="DangerSoftBrush" Color="#4A2B1D20"/>
+        <SolidColorBrush x:Key="HighRiskBrush" Color="#D9B25C"/>
+        <SolidColorBrush x:Key="HighRiskSoftBrush" Color="#33D9B25C"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#ECECEC"/>
+        <SolidColorBrush x:Key="MutedBrush" Color="#C9C9C3"/>
+        <SolidColorBrush x:Key="SubtleBrush" Color="#9B9B96"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#CC785C"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#1A1614"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#4A3A32"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#FFFFFF"/>
 
+        <local:AlphaBrushConverter x:Key="AlphaBrushConverter"/>
+        <local:SectWashBrushConverter x:Key="SectWashBrushConverter"/>
+        <local:CardAspectVisibilityConverter x:Key="CardAspectVisibilityConverter"/>
+
         <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, Arial"/>
             <Setter Property="Effect">
                 <Setter.Value>
@@ -38,10 +44,10 @@
         </Style>
 
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="CornerRadius" Value="20"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Effect">
                 <Setter.Value>
@@ -51,7 +57,7 @@
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Effect">
@@ -62,16 +68,16 @@
         </Style>
 
         <Style x:Key="MutedText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
 
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="Background" Value="{StaticResource PanelAltBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Padding" Value="14,9"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -82,14 +88,14 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="0">
+                                CornerRadius="14">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
                                               Margin="{TemplateBinding Padding}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource InputHoverBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.45"/>
@@ -101,23 +107,34 @@
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
         </Style>
 
         <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource DangerSoftBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}"/>
             <Setter Property="BorderBrush" Value="#8A3541"/>
         </Style>
 
+        <!-- 视角切换按钮（账号列表/门派列表）：未激活时走灰底次级样式，激活的那个在 XAML 里单独
+             设成 PrimaryButton。这个样式就是"未激活态"，比默认按钮更小更淡。 -->
+        <Style x:Key="ToggleInactiveButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="{DynamicResource SubtleBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="13,8"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="FontSize" Value="12.5"/>
+        </Style>
+
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource InputBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -126,15 +143,15 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="0">
+                                CornerRadius="10">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource InputHoverBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource InputHoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -142,35 +159,14 @@
             </Setter>
         </Style>
 
-        <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="{StaticResource InputBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="Padding" Value="8,4"/>
-        </Style>
-
-        <Style TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-            <Setter Property="Padding" Value="10,7"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource InputHoverBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <!-- 普通 ComboBox / ComboBoxItem 直接用 App 级 DesignTokens 里的全局深色下拉模板
+             （闭合框+浮层都是暗色圆角；MD ToggleButton 宽度 bug 也在那边修掉了），这里不再本地
+             重复定义——本地隐式样式会整个盖掉全局模板。SectComboBoxStyle（带门派色的那个）保留。 -->
 
         <Style x:Key="SectComboBoxItemStyle" TargetType="ComboBoxItem">
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
@@ -178,16 +174,16 @@
                                 Margin="4,3"
                                 Padding="10,8"
                                 Background="{Binding Color}"
-                                BorderBrush="{StaticResource LineBrush}"
+                                BorderBrush="{DynamicResource LineBrush}"
                                 BorderThickness="1"
-                                CornerRadius="0">
+                                CornerRadius="12">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="4"/>
                                     <ColumnDefinition Width="8"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Background="{Binding ContrastText}" CornerRadius="0" Opacity="0.5"/>
+                                <Border Background="{Binding ContrastText}" CornerRadius="2" Opacity="0.5"/>
                                 <TextBlock Grid.Column="2"
                                            Text="{Binding DisplayName}"
                                            Foreground="{Binding ContrastText}"
@@ -211,13 +207,14 @@
 
         <Style x:Key="SectComboBoxStyle" TargetType="ComboBox">
             <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="ItemContainerStyle" Value="{StaticResource SectComboBoxItemStyle}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
                             <ToggleButton x:Name="Toggle"
+                                          Style="{x:Null}"
                                           Focusable="False"
                                           ClickMode="Press"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
@@ -226,9 +223,9 @@
                                         <Border x:Name="SelectionRoot"
                                                 MinHeight="40"
                                                 Background="{Binding SelectedItem.Color, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                BorderBrush="{StaticResource LineStrongBrush}"
+                                                BorderBrush="{DynamicResource LineStrongBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="0"
+                                                CornerRadius="12"
                                                 Padding="12,8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -262,10 +259,10 @@
                                    IsOpen="{TemplateBinding IsDropDownOpen}">
                                 <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                         MaxHeight="340"
-                                        Background="{StaticResource PanelBrush}"
-                                        BorderBrush="{StaticResource LineStrongBrush}"
+                                        Background="{DynamicResource PanelBrush}"
+                                        BorderBrush="{DynamicResource LineStrongBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="0"
+                                        CornerRadius="13"
                                         Padding="4">
                                     <ScrollViewer CanContentScroll="True">
                                         <ItemsPresenter/>
@@ -278,16 +275,17 @@
             </Setter>
         </Style>
 
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-            <Setter Property="Cursor" Value="Hand"/>
+        <!-- CheckBox 走 App 级 DesignTokens 里的全局勾选框模板（圆角+质感+投影+白对勾）；BasedOn
+             继承它、只补一个默认外边距。不能写成无 BasedOn 的本地隐式样式——那样会整个盖掉全局
+             模板、退回系统默认绿方块。 -->
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="0,5"/>
         </Style>
 
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
         </Style>
 
@@ -302,18 +300,18 @@
                                 Background="Transparent"
                                 BorderBrush="Transparent"
                                 BorderThickness="1"
-                                CornerRadius="0"
+                                CornerRadius="12"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource InputHoverBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource InputHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -323,7 +321,7 @@
 
         <Style TargetType="DataGrid">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="GridLinesVisibility" Value="None"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
@@ -335,8 +333,8 @@
         </Style>
 
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="{StaticResource PanelAltBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -344,49 +342,73 @@
 
         <Style TargetType="DataGridRow">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource InputHoverBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource InputHoverBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style TargetType="DataGridCell">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="8,0"/>
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
-        <DataTemplate x:Key="ProfileTemplate">
-            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-        </DataTemplate>
-
+        <!-- 去掉默认 TabControl 模板（MaterialDesign 会画页头墨条/内容边框，就是那圈"怪背景 + 一半方"）：
+             只留一个透明左对齐的胶囊页头行 + 干净的内容区，胶囊直接坐在 AppBackground 上。 -->
         <Style TargetType="TabControl">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <!-- 用 WrapPanel 而不是 TabPanel：TabPanel 换行时行与行会互相压叠
+                                 （经典 tab 的重叠行为），胶囊会被盖掉一截。 -->
+                            <WrapPanel x:Name="HeaderPanel"
+                                       Grid.Row="0"
+                                       IsItemsHost="True"
+                                       Margin="0,0,0,2"
+                                       HorizontalAlignment="Left"
+                                       Background="Transparent"/>
+                            <ContentPresenter x:Name="PART_SelectedContentHost"
+                                              Grid.Row="1"
+                                              ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
+        <!-- 主 tab 胶囊（DESIGN.md §2）：未选中=深底+强调色描边+强调色字的描边胶囊；
+             选中=实心强调胶囊+对比字；无投影；radius 14 圆角胶囊（非全圆，全圆太"药丸"了）。 -->
         <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-            <Setter Property="Background" Value="{StaticResource PanelAltBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="18,10"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="20,11"/>
+            <Setter Property="Margin" Value="0,0,8,6"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
@@ -394,19 +416,17 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="0"
+                                CornerRadius="14"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter ContentSource="Header">
-                                <ContentPresenter.Effect>
-                                    <DropShadowEffect Color="#FFFFFF" BlurRadius="2.4" ShadowDepth="0" Opacity="0.42"/>
-                                </ContentPresenter.Effect>
-                            </ContentPresenter>
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -415,341 +435,1255 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Background="{StaticResource AppBackground}" Margin="0">
+    <Grid Background="{DynamicResource AppBackground}" Margin="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0"
-                    Panel.ZIndex="5"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Margin="0,0,4,0">
-            <TextBlock Text="Profile"
-                       VerticalAlignment="Center"
-                       Margin="0,0,8,0"
-                       Foreground="{StaticResource MutedBrush}"
-                       FontWeight="SemiBold"/>
-            <ComboBox Width="150"
-                      ItemsSource="{Binding Profiles}"
-                      SelectedItem="{Binding SelectedProfile}"
-                      ItemTemplate="{StaticResource ProfileTemplate}"/>
-        </StackPanel>
 
+        <!-- 不再用外层 ScrollViewer 包 TabControl：那会给每个标签页无限高度，让页内为「有界高度 + 内部滚动」
+             设计的卡片全部撑开、内部列表不再滚动（表现为账号多了滚不到底、滚轮被列表吞掉）。
+             直接让 TabControl 吃 Row0=* 的窗口高度，各标签页内部的 ScrollViewer/ListBox 自行滚动。 -->
         <TabControl Grid.Row="0" Margin="0,0,0,12">
-            <TabItem Header="备份 / 历史">
-        <Grid Margin="0,14,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="340"/>
-            </Grid.ColumnDefinitions>
+            <TabItem Header="门派 / 账号">
+                <Grid Margin="0,14,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.9*"/>
+                        <ColumnDefinition Width="1.1*"/>
+                    </Grid.ColumnDefinitions>
 
-            <Grid Grid.Column="0" Margin="0,0,12,0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="1.25*"/>
-                    <RowDefinition Height="1*"/>
-                </Grid.RowDefinitions>
-
-                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,12">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,10">
-                            <TextBlock Text="游戏路径" Style="{StaticResource SectionTitle}"/>
-                            <TextBlock Text="默认扫描所有盘符下的 X:\JX3，并自动定位 userdata。"
-                                       Margin="0,3,0,0"
-                                       FontSize="12"
-                                       Style="{StaticResource MutedText}"/>
-                        </StackPanel>
-                        <TextBox Grid.Row="1"
-                                 Text="{Binding GamePath, UpdateSourceTrigger=PropertyChanged}"
-                                 VerticalAlignment="Center"/>
-                        <StackPanel Grid.Row="1" Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    Margin="12,0,0,0">
-                            <Button Content="选择"
-                                    Command="{Binding ChooseGamePathCommand}"
-                                    Margin="0,0,8,0"/>
-                            <Button Content="扫描"
-                                    Command="{Binding ScanGamePathsCommand}"
-                                    Style="{StaticResource PrimaryButton}"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Margin="0,0,0,10">
-                            <CheckBox DockPanel.Dock="Right"
-                                      IsChecked="{Binding ShowCurrentProfileOnly}"
-                                      Content="只看当前 Profile 已分配角色"
-                                      Foreground="{StaticResource TextBrush}"
-                                      VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="角色列表" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="{Binding Characters.Count, StringFormat={}{0} 个角色}"
-                                           Margin="6,4,0,0"
+                    <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,14,0">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="门派预设" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="每个门派默认 1 个预设，可扩展到 6 个临时槽。覆盖前会自动快照。"
+                                           Margin="0,4,0,0"
+                                           FontSize="12"
                                            Style="{StaticResource MutedText}"/>
                             </StackPanel>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <!-- 5 列固定；门派网格自己不滚动，整个左卡只有外层这一条滚动条
+                                         （之前 MaxHeight+内部滚动会出现双滚动条，滚轮还互相打架）。 -->
+                                    <ListBox ItemsSource="{Binding SectDashboardCards}"
+                                             SelectedItem="{Binding SelectedSectDashboardCard}"
+                                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                             ScrollViewer.CanContentScroll="False"
+                                             PreviewMouseWheel="ForwardMouseWheelToAncestorScrollViewer"
+                                             BorderThickness="0"
+                                             Background="Transparent">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="5"/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Margin" Value="0,0,10,10"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <!-- 动态布局：卡片本身此刻是横版还是竖版由 UniformGrid 列数/窗口宽度决定，
+                                                                 两套布局都挂在同一个 Root 下，靠 CardAspectVisibilityConverter 读
+                                                                 Root 自己的 ActualWidth/ActualHeight 互斥显示——不需要额外状态。 -->
+                                                            <Border x:Name="Root"
+                                                                    MinHeight="82"
+                                                                    Background="{Binding Color, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.07}"
+                                                                    BorderBrush="{StaticResource HairlineBrush}"
+                                                                    BorderThickness="1"
+                                                                    Padding="12,12,12,11"
+                                                                    CornerRadius="15"
+                                                                    Cursor="Hand">
+                                                                <Grid>
+                                                                    <!-- 竖版：图标/名称/统计全部居中堆叠 -->
+                                                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                        <StackPanel.Visibility>
+                                                                            <MultiBinding Converter="{StaticResource CardAspectVisibilityConverter}" ConverterParameter="Portrait">
+                                                                                <Binding ElementName="Root" Path="ActualWidth"/>
+                                                                                <Binding ElementName="Root" Path="ActualHeight"/>
+                                                                            </MultiBinding>
+                                                                        </StackPanel.Visibility>
+                                                                        <Border Width="38" Height="38"
+                                                                                CornerRadius="10"
+                                                                                HorizontalAlignment="Center"
+                                                                                Background="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x1F}"
+                                                                                BorderBrush="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
+                                                                                BorderThickness="1.5">
+                                                                            <Viewbox Margin="7" Stretch="Uniform">
+                                                                                <Canvas Width="256" Height="256">
+                                                                                    <Path Data="{Binding IconPathData}" Fill="{Binding ReadableColor}"/>
+                                                                                </Canvas>
+                                                                            </Viewbox>
+                                                                        </Border>
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   Foreground="{Binding ReadableColor}"
+                                                                                   FontSize="13.5"
+                                                                                   FontWeight="Bold"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   Margin="0,8,0,0"/>
+                                                                        <TextBlock Foreground="{StaticResource TextMutedBrush}"
+                                                                                   FontSize="10.5"
+                                                                                   FontWeight="SemiBold"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   TextAlignment="Center"
+                                                                                   Margin="0,2,0,0">
+                                                                            <Run Text="{Binding CharacterCount}"/>
+                                                                            <Run Text=" 角色"/>
+                                                                            <LineBreak/>
+                                                                            <Run Text="{Binding PresetCount}"/>
+                                                                            <Run Text=" 预设"/>
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+
+                                                                    <!-- 横版：图标+名称一组居左（名称对齐图标居中），统计两行居右 -->
+                                                                    <Grid VerticalAlignment="Center">
+                                                                        <Grid.Visibility>
+                                                                            <MultiBinding Converter="{StaticResource CardAspectVisibilityConverter}" ConverterParameter="Landscape">
+                                                                                <Binding ElementName="Root" Path="ActualWidth"/>
+                                                                                <Binding ElementName="Root" Path="ActualHeight"/>
+                                                                            </MultiBinding>
+                                                                        </Grid.Visibility>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                                                                            <Border Width="34" Height="34"
+                                                                                    CornerRadius="9"
+                                                                                    HorizontalAlignment="Center"
+                                                                                    Background="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x1F}"
+                                                                                    BorderBrush="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
+                                                                                    BorderThickness="1.5">
+                                                                                <Viewbox Margin="6" Stretch="Uniform">
+                                                                                    <Canvas Width="256" Height="256">
+                                                                                        <Path Data="{Binding IconPathData}" Fill="{Binding ReadableColor}"/>
+                                                                                    </Canvas>
+                                                                                </Viewbox>
+                                                                            </Border>
+                                                                            <TextBlock Text="{Binding Name}"
+                                                                                       Foreground="{Binding ReadableColor}"
+                                                                                       FontSize="12.5"
+                                                                                       FontWeight="Bold"
+                                                                                       HorizontalAlignment="Center"
+                                                                                       Margin="0,5,0,0"/>
+                                                                        </StackPanel>
+                                                                        <TextBlock Grid.Column="1"
+                                                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                                                   FontSize="11"
+                                                                                   FontWeight="SemiBold"
+                                                                                   VerticalAlignment="Center"
+                                                                                   Margin="12,0,0,0">
+                                                                            <Run Text="{Binding CharacterCount}"/>
+                                                                            <Run Text=" 角色"/>
+                                                                            <LineBreak/>
+                                                                            <Run Text="{Binding PresetCount}"/>
+                                                                            <Run Text=" 预设"/>
+                                                                        </TextBlock>
+                                                                    </Grid>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Root" Property="BorderBrush" Value="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Root" Property="BorderBrush" Value="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x99}"/>
+                                                                    <Setter TargetName="Root" Property="BorderThickness" Value="2"/>
+                                                                    <Setter TargetName="Root" Property="Effect">
+                                                                        <Setter.Value>
+                                                                            <DropShadowEffect Color="{Binding Color}" BlurRadius="16" ShadowDepth="0" Opacity="0.45"/>
+                                                                        </Setter.Value>
+                                                                    </Setter>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+
+                                    <TextBlock Text="当前门派预设" FontWeight="Bold" Margin="0,14,0,8"/>
+                                    <!-- 根因修复：这个 ListBox 以前没设 ScrollViewer.* 附加属性，就走 ListBox 默认的
+                                         CanContentScroll=True；但 ItemsPanel 是 WrapPanel（不支持 IScrollInfo），
+                                         于是它内部生出一个"什么都滚不动、但照样吞掉滚轮事件"的空 ScrollViewer——
+                                         表现正是用户说的"只有特定地方能滚动"：鼠标停在这个列表上时滚轮完全没反应，
+                                         也传不到外层真正能滚动的 ScrollViewer。Disabled+CanContentScroll=False
+                                         彻底关掉它自己的滚动，让滚轮永远冒泡给外层。 -->
+                                    <ListBox ItemsSource="{Binding SelectedSectPresetSlots}"
+                                             SelectedItem="{Binding SelectedSlot}"
+                                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                             ScrollViewer.CanContentScroll="False"
+                                             PreviewMouseWheel="ForwardMouseWheelToAncestorScrollViewer"
+                                             BorderThickness="0"
+                                             Background="Transparent">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Margin" Value="0,0,10,10"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Root"
+                                                                    Width="148"
+                                                                    Height="76"
+                                                                    Background="{DynamicResource InputBrush}"
+                                                                    BorderBrush="{DynamicResource LineBrush}"
+                                                                    BorderThickness="1"
+                                                                    Padding="10"
+                                                                    CornerRadius="15"
+                                                                    Cursor="Hand"
+                                                                    AllowDrop="True"
+                                                                    DragEnter="SectPreset_DragEnter"
+                                                                    Drop="SectPreset_Drop"
+                                                                    DragLeave="SectPreset_DragLeave"
+                                                                    DragOver="SectPreset_DragOver"
+                                                                    MouseMove="SlotCard_MouseMove"
+                                                                    PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown"
+                                                                    MouseLeftButtonUp="SlotCard_MouseLeftButtonUp"
+                                                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                                <Border.ContextMenu>
+                                                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                        <MenuItem Header="重命名预设"
+                                                                                  IsEnabled="{Binding HasData}"
+                                                                                  Command="{Binding PlacementTarget.Tag.RenameSlotCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                                  CommandParameter="{Binding}"/>
+                                                                    </ContextMenu>
+                                                                </Border.ContextMenu>
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="4"/>
+                                                                        <ColumnDefinition Width="8"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Border x:Name="ColorBar" Grid.RowSpan="3" Background="{Binding SectColor}"/>
+                                                                    <StackPanel x:Name="InfoStack" Grid.Column="2">
+                                                                        <TextBlock Text="{Binding NumberText}" Foreground="{Binding SectColor}" FontWeight="Bold"/>
+                                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Text="{Binding SlotStatusText}" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                                                                    </StackPanel>
+                                                                    <Rectangle x:Name="AddDash" Grid.ColumnSpan="3" RadiusX="15" RadiusY="15"
+                                                                               Stroke="#26FFFFFF" StrokeThickness="1.5" StrokeDashArray="3,2"
+                                                                               Visibility="Collapsed"/>
+                                                                    <TextBlock x:Name="AddGlyph" Text="+" FontSize="40" FontWeight="Light"
+                                                                               Grid.ColumnSpan="3" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                               Foreground="{StaticResource TextMutedBrush}" Visibility="Collapsed"/>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                                    <Setter TargetName="Root" Property="BorderThickness" Value="2"/>
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsAddSlot}" Value="True">
+                                                                    <Setter TargetName="ColorBar" Property="Visibility" Value="Collapsed"/>
+                                                                    <Setter TargetName="InfoStack" Property="Visibility" Value="Collapsed"/>
+                                                                    <Setter TargetName="AddDash" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="AddGlyph" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="Root" Property="Height" Value="Auto"/>
+                                                                    <Setter TargetName="Root" Property="MinHeight" Value="96"/>
+                                                                    <Setter TargetName="Root" Property="CornerRadius" Value="15"/>
+                                                                    <Setter TargetName="Root" Property="Background" Value="#322D2A"/>
+                                                                    <Setter TargetName="Root" Property="BorderThickness" Value="0"/>
+                                                                </DataTrigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+                                </StackPanel>
+                            </ScrollViewer>
                         </DockPanel>
-                        <Border Grid.Row="1"
-                                Background="{StaticResource InputBrush}"
-                                BorderBrush="{StaticResource LineBrush}"
-                                BorderThickness="1"
-                                CornerRadius="0">
-                            <DataGrid ItemsSource="{Binding Characters}"
-                                      SelectedItem="{Binding SelectedCharacter}"
-                                      AutoGenerateColumns="False"
-                                      IsReadOnly="True"
-                                      SelectionMode="Single">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="账号" Binding="{Binding Account}" Width="0.75*"/>
-                                    <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="0.95*"/>
-                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="0.9*"/>
-                                    <DataGridTextColumn Header="门派" Binding="{Binding Sect}" Width="0.62*"/>
-                                    <DataGridTextColumn Header="心法" Binding="{Binding Kungfu}" Width="0.78*"/>
-                                    <DataGridTextColumn Header="装分" Binding="{Binding EquipmentScore}" Width="54"/>
-                                    <DataGridTextColumn Header="dump" Binding="{Binding DumpFiles.Count}" Width="50"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </Border>
-                    </Grid>
-                </Border>
+                    </Border>
 
-                <Border Grid.Row="2" Style="{StaticResource Card}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <TextBlock Text="保存档 Slot 01-99" Style="{StaticResource SectionTitle}"/>
-                            <TextBlock Text=" 每个用户独立 99 个保存档"
-                                       Margin="4,4,0,0"
-                                       Style="{StaticResource MutedText}"/>
-                        </StackPanel>
-                        <ListBox Grid.Row="1"
-                                 ItemsSource="{Binding Slots}"
-                                 SelectedItem="{Binding SelectedSlot}"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel/>
-                                </ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Width="108"
-                                            Height="70"
-                                            Background="{StaticResource InputBrush}"
-                                            BorderBrush="{StaticResource LineBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="0"
-                                            Padding="10">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="4"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="28"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Background="{Binding SectColor}" CornerRadius="0"/>
-                                            <StackPanel Grid.Column="2">
-                                                <TextBlock Text="{Binding NumberText}" FontWeight="Bold"/>
-                                                <TextBlock Text="{Binding KindText}" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                                <TextBlock Text="{Binding Name}" FontSize="10" Foreground="{StaticResource SubtleBrush}" TextTrimming="CharacterEllipsis"/>
+                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource Card}">
+                        <DockPanel LastChildFill="True">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                    <CheckBox Content="显示归档角色"
+                                              IsChecked="{Binding ShowArchivedCharacters}"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,12,0"/>
+                                    <Button Content="↻ 刷新"
+                                            Command="{Binding ScanCharactersCommand}"
+                                            Style="{StaticResource ToggleInactiveButton}"
+                                            ToolTip="重新读取游戏目录里的角色"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="返回"
+                                            Command="{Binding BackDashboardCommand}"
+                                            Visibility="{Binding DashboardBackVisibility}"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="账号列表"
+                                            Command="{Binding ShowAccountDashboardCommand}"
+                                            Margin="0,0,8,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ToggleInactiveButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAccountBrowseActive}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="门派列表"
+                                            Command="{Binding ShowSectDashboardCommand}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ToggleInactiveButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSectBrowseActive}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DashboardBrowserTitle}" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="{Binding DashboardBrowserHint}"
+                                               Margin="0,4,0,0"
+                                               FontSize="12"
+                                               Style="{StaticResource MutedText}"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <!-- 账号 / 区服 / 门派 / 角色 是互斥的下钻阶段（同一时刻只显示一个），
+                                 所以都放在同一个填满卡片的单元格里，各自 Visibility 控制，谁显示谁撑满
+                                 右卡整高——跟左边门派预设卡（网格+当前门派预设）下边缘对齐，不再只占上半。 -->
+                            <Grid>
+                                <!-- SelectionMode=Extended：Ctrl/Shift 可多选账号卡。普通单击不受影响
+                                     （单点仍然只留一个选中、照常触发下钻导航），Ctrl/Shift 用于以后
+                                     的批量操作可视化选中一组账号。 -->
+                                <ListBox ItemsSource="{Binding AccountDashboardCards}"
+                                         SelectedItem="{Binding SelectedAccountDashboardCard}"
+                                         SelectionMode="Extended"
+                                         Visibility="{Binding AccountCardsVisibility}"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="False">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Width="220" Height="72" Margin="0,0,10,10" Padding="12"
+                                                    Background="{DynamicResource InputBrush}"
+                                                    BorderBrush="{DynamicResource LineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="16">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Account}" Foreground="{DynamicResource AccentBrush}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,5,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <ListBox ItemsSource="{Binding ServerDashboardCards}"
+                                         SelectedItem="{Binding SelectedServerDashboardCard}"
+                                         Visibility="{Binding ServerCardsVisibility}"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="False">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Width="180" Height="58" Margin="0,0,10,12" Padding="10"
+                                                    Background="{DynamicResource PanelAltBrush}"
+                                                    BorderBrush="{DynamicResource LineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="14">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Server}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <ListBox ItemsSource="{Binding SectDashboardCards}"
+                                         SelectedItem="{Binding SelectedRightSectDashboardCard}"
+                                         Visibility="{Binding RightSectCardsVisibility}"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="False">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Width="138" Height="88" Margin="0,0,10,10" Padding="9"
+                                                    Background="{DynamicResource InputBrush}"
+                                                    BorderBrush="{Binding Color}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="14">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="34"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Viewbox Width="28" Height="28" Stretch="Uniform">
+                                                        <Canvas Width="256" Height="256">
+                                                            <Path Data="{Binding IconPathData}" Fill="{Binding Color}"/>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                        <TextBlock Text="{Binding Name}" Foreground="{Binding Color}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Foreground="{DynamicResource MutedBrush}" FontSize="10.5" Margin="0,5,0,0">
+                                                            <Run Text="{Binding CharacterCount}"/>
+                                                            <Run Text=" 角色"/>
+                                                            <LineBreak/>
+                                                            <Run Text="{Binding PresetCount}"/>
+                                                            <Run Text=" 预设"/>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <DockPanel Visibility="{Binding DashboardCharactersVisibility}">
+                                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                        <TextBlock Text="{Binding DashboardScopeTitle}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                                        <TextBlock Text="勾选角色卡左上角可多选，一起删除 / 归档 / 恢复；右键单个也行。" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="12"/>
+                                    </StackPanel>
+
+                                    <!-- 批量操作条：勾了角色才出现 -->
+                                    <Border DockPanel.Dock="Top" Margin="0,0,0,10" Padding="12,8" CornerRadius="12"
+                                            Background="{DynamicResource InputBrush}"
+                                            Visibility="{Binding CheckedCharactersVisibility}">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding CheckedCharacterSummary}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Content="归档选中" Command="{Binding BatchArchiveCheckedCharactersCommand}" Style="{StaticResource ToggleInactiveButton}" Margin="0,0,8,0"/>
+                                                <Button Content="恢复选中" Command="{Binding BatchRestoreCheckedCharactersCommand}" Style="{StaticResource ToggleInactiveButton}" Margin="0,0,8,0"/>
+                                                <Button Content="删除选中" Command="{Binding BatchDeleteCheckedCharactersCommand}" Style="{StaticResource DangerButton}" MinHeight="34" Padding="13,8"/>
                                             </StackPanel>
-                                            <Button Grid.Column="3"
-                                                    Content="{Binding FavoriteText}"
-                                                    Command="{Binding DataContext.ToggleSlotFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}"
-                                                    Padding="0"
-                                                    MinHeight="22"
-                                                    Height="22"
-                                                    Width="24"/>
-                                        </Grid>
+                                        </DockPanel>
                                     </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Grid>
-                </Border>
-            </Grid>
 
-            <Border Grid.Column="1" Style="{StaticResource Card}">
-                <DockPanel LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <TextBlock Text="备份 / 恢复" Style="{StaticResource SectionTitle}"/>
-                        <TextBlock Text="保存档是手动长期档位，历史版本跟随当前选中的角色。"
-                                   Margin="0,4,0,0"
-                                   FontSize="12"
-                                   Style="{StaticResource MutedText}"/>
-                    </StackPanel>
-
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel>
-                            <TextBlock Text="保存档名称" Margin="0,0,0,6" Style="{StaticResource MutedText}"/>
-                            <TextBox Text="{Binding SlotNameDraft, UpdateSourceTrigger=PropertyChanged}"/>
-
-                            <TextBlock Text="门派/心法标签" Margin="0,12,0,6" Style="{StaticResource MutedText}"/>
-                            <ComboBox ItemsSource="{Binding SectOptions}"
-                                      SelectedItem="{Binding SelectedSectOption}"
-                                      Style="{StaticResource SectComboBoxStyle}"/>
-                            <Grid Margin="0,8,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="16"/>
-                                    <ColumnDefinition Width="8"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Background="{Binding SelectedSectOption.Color}" CornerRadius="0"/>
-                                <TextBlock Grid.Column="2"
-                                           Text="{Binding SectTagDraft}"
-                                           Foreground="{StaticResource MutedBrush}"
-                                           TextTrimming="CharacterEllipsis"/>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding DashboardCharacters}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="250"
+                                                            Height="130"
+                                                            Margin="0,0,12,12"
+                                                            Padding="12"
+                                                            Background="{DynamicResource InputBrush}"
+                                                            BorderBrush="{Binding Color}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="16"
+                                                            Cursor="Hand"
+                                                            MouseMove="CharacterCard_MouseMove"
+                                                            PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown"
+                                                            AllowDrop="True"
+                                                            DragEnter="RoleCard_DragEnter"
+                                                            Drop="RoleCard_Drop"
+                                                            DragLeave="RoleCard_DragLeave"
+                                                            DragOver="RoleCard_DragOver"
+                                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                        <Border.ContextMenu>
+                                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                <MenuItem Header="归档 / 恢复角色"
+                                                                          Command="{Binding PlacementTarget.Tag.ToggleArchiveCharacterCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                          CommandParameter="{Binding Character}"/>
+                                                                <MenuItem Header="删除角色"
+                                                                          Command="{Binding PlacementTarget.Tag.DeleteCharacterCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                          CommandParameter="{Binding Character}"/>
+                                                            </ContextMenu>
+                                                        </Border.ContextMenu>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="46"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Width="40" Height="40" CornerRadius="10" BorderBrush="{Binding Color}" BorderThickness="2" Background="{DynamicResource PanelAltBrush}">
+                                                                <Viewbox Margin="5" Stretch="Uniform">
+                                                                    <Canvas Width="256" Height="256">
+                                                                        <Path Data="{Binding IconPathData}"
+                                                                              Fill="{Binding Color}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" Margin="10,0,22,0">
+                                                                <TextBlock Text="{Binding CharacterName}" Foreground="{Binding Color}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding Server}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding SectTag}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding EquipmentText}" Foreground="{DynamicResource SubtleBrush}" FontSize="11"/>
+                                                            </StackPanel>
+                                                            <!-- 多选勾（右上角）：点它只改选中态，不触发卡片的拖拽/覆盖 -->
+                                                            <CheckBox Grid.Column="1" IsChecked="{Binding IsChecked}"
+                                                                      HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                                      PreviewMouseLeftButtonDown="MultiSelectCheck_PreviewMouseLeftButtonDown"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </DockPanel>
                             </Grid>
+                        </DockPanel>
+                    </Border>
 
-                            <TextBlock Text="备注" Margin="0,12,0,6" Style="{StaticResource MutedText}"/>
-                            <TextBox Text="{Binding NoteDraft, UpdateSourceTrigger=PropertyChanged}"
-                                     MinHeight="58"
-                                     TextWrapping="Wrap"
-                                     AcceptsReturn="True"/>
+                    <Border Grid.Row="1"
+                            Grid.ColumnSpan="2"
+                            Style="{StaticResource Card}"
+                            Margin="0,14,0,0"
+                            Padding="14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                            <TextBlock Text="模块选择" Margin="0,16,0,8" FontWeight="SemiBold"/>
-                            <ItemsControl ItemsSource="{Binding ModuleChoices}">
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,14,0">
+                                <TextBlock Text="覆盖模块" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="备份始终全量保存；这里的勾选只决定覆盖时写回哪些内容。宏 / 技能按钮 / 完整 dump 默认不勾，想覆盖请显式勾选。"
+                                           FontSize="12"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           Style="{StaticResource MutedText}"/>
+                            </StackPanel>
+
+                            <ItemsControl Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ModuleChoices}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsSelected}">
+                                        <CheckBox IsChecked="{Binding IsSelected}"
+                                                  Width="170"
+                                                  Margin="0,0,10,8"
+                                                  VerticalAlignment="Top">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Name}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontWeight="Bold"
+                                                               FontSize="13">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource HighRiskBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <Border Background="{DynamicResource HighRiskSoftBrush}" CornerRadius="6" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="⚠ 高风险" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource HighRiskBrush}"/>
+                                                    </Border>
+                                                </StackPanel>
                                                 <TextBlock Text="{Binding Description}"
+                                                           Foreground="{DynamicResource MutedBrush}"
                                                            FontSize="11"
-                                                           Foreground="{StaticResource MutedBrush}"
-                                                           TextWrapping="Wrap"/>
+                                                           TextWrapping="Wrap"
+                                                           MaxWidth="150"/>
                                             </StackPanel>
                                         </CheckBox>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <Grid Margin="0,16,0,0">
+                            <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Content="创建备份"
-                                        Command="{Binding CreateBackupCommand}"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Margin="0,0,6,0"/>
-                                <Button Grid.Column="1"
-                                        Content="恢复到角色"
-                                        Command="{Binding RestoreBackupCommand}"
-                                        Style="{StaticResource DangerButton}"
-                                        Margin="6,0,0,0"/>
-                            </Grid>
 
-                            <Border Background="{StaticResource PanelAltBrush}"
-                                    BorderBrush="{StaticResource LineBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="0"
-                                    Padding="12"
-                                    Margin="0,16,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="当前角色历史版本" FontWeight="Bold"/>
-                                    <ListBox Margin="0,8,0,0"
-                                             MaxHeight="190"
-                                             ItemsSource="{Binding RecentBackups}"
-                                             SelectedItem="{Binding SelectedBackup}">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Kind}" FontSize="12" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="{Binding SlotNumber, StringFormat=  Slot {0:00}}" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding ModuleSummary}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                                                    <TextBlock Text="{Binding CreatedAt}" FontSize="10" Foreground="{StaticResource SubtleBrush}"/>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <Border Margin="0,10,0,0"
-                                            Padding="10"
-                                            Background="#132235"
-                                            BorderBrush="{StaticResource LineBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="0">
-                                        <TextBlock Text="{Binding RiskSummary}" TextWrapping="Wrap" Foreground="#C7D2E5"/>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Background="{StaticResource PanelAltBrush}"
-                                    BorderBrush="{StaticResource LineBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="0"
-                                    Padding="12"
-                                    Margin="0,16,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="同步与便携数据" FontWeight="Bold"/>
-                                    <TextBlock Text="同步文件夹" Margin="0,10,0,6" Style="{StaticResource MutedText}"/>
-                                    <TextBox Text="{Binding SyncFolder, UpdateSourceTrigger=PropertyChanged}"/>
-                                    <Grid Margin="0,10,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Content="选择目录"
-                                                Command="{Binding ChooseSyncFolderCommand}"
-                                                Margin="0,0,6,0"/>
-                                        <Button Grid.Column="1"
-                                                Content="同步备份"
-                                                Command="{Binding SyncSelectedBackupCommand}"
-                                                Margin="6,0,0,0"/>
+                                <Border Background="{DynamicResource PanelAltBrush}"
+                                        BorderBrush="{DynamicResource LineBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <DockPanel>
+                                            <TextBlock Text="角色回滚"
+                                                       Style="{StaticResource SectionTitle}"
+                                                       DockPanel.Dock="Left"/>
+                                            <TextBlock Text="最近 5 个"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource MutedBrush}"
+                                                       FontSize="12"/>
+                                        </DockPanel>
+                                        <ListBox Grid.Row="1"
+                                                 ItemsSource="{Binding RollbackBackups}"
+                                                 SelectedItem="{Binding SelectedRollbackBackup}"
+                                                 Margin="0,8,0,10"
+                                                 MinHeight="92"
+                                                 MaxHeight="150"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Padding="9"
+                                                            Margin="0,0,0,6"
+                                                            CornerRadius="10"
+                                                            Background="{DynamicResource InputBrush}"
+                                                            BorderBrush="{DynamicResource LineBrush}"
+                                                            BorderThickness="1">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:MM-dd HH:mm}}"
+                                                                       Foreground="{DynamicResource AccentBrush}"
+                                                                       FontWeight="Bold"/>
+                                                            <TextBlock Text="{Binding Note}"
+                                                                       Foreground="{DynamicResource MutedBrush}"
+                                                                       FontSize="11"
+                                                                       TextWrapping="Wrap"
+                                                                       MaxHeight="32"/>
+                                                            <TextBlock Foreground="{DynamicResource SubtleBrush}"
+                                                                       FontSize="10.5"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,3,0,0">
+                                                                <Run Text="包含："/><Run Text="{Binding ModuleSummary, Mode=OneWay}"/>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <Button Grid.Row="2"
+                                                Content="回滚角色"
+                                                Command="{Binding RollbackSelectedSnapshotCommand}"
+                                                HorizontalAlignment="Stretch"/>
                                     </Grid>
-                                    <Button Content="打开 data 目录"
-                                            Margin="0,10,0,0"
-                                            Command="{Binding OpenDataFolderCommand}"/>
-                                    <TextBlock Text="{Binding DataDirectory}"
-                                               Margin="0,8,0,0"
-                                               FontSize="11"
-                                               Foreground="{StaticResource SubtleBrush}"
-                                               TextWrapping="Wrap"/>
+                                </Border>
+
+                                <Border Grid.Column="2"
+                                        Background="{DynamicResource PanelAltBrush}"
+                                        BorderBrush="{DynamicResource LineBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <DockPanel>
+                                            <TextBlock Text="门派预设回滚"
+                                                       Style="{StaticResource SectionTitle}"
+                                                       DockPanel.Dock="Left"/>
+                                            <TextBlock Text="最近 10 个"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource MutedBrush}"
+                                                       FontSize="12"/>
+                                        </DockPanel>
+                                        <ListBox Grid.Row="1"
+                                                 ItemsSource="{Binding SectRollbackBackups}"
+                                                 SelectedItem="{Binding SelectedSectRollbackBackup}"
+                                                 Margin="0,8,0,10"
+                                                 MinHeight="92"
+                                                 MaxHeight="150"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Padding="9"
+                                                            Margin="0,0,0,6"
+                                                            CornerRadius="10"
+                                                            Background="{DynamicResource InputBrush}"
+                                                            BorderBrush="{DynamicResource LineBrush}"
+                                                            BorderThickness="1">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:MM-dd HH:mm}}"
+                                                                       Foreground="{DynamicResource AccentBrush}"
+                                                                       FontWeight="Bold"/>
+                                                            <TextBlock Text="{Binding Note}"
+                                                                       Foreground="{DynamicResource MutedBrush}"
+                                                                       FontSize="11"
+                                                                       TextWrapping="Wrap"
+                                                                       MaxHeight="32"/>
+                                                            <TextBlock Foreground="{DynamicResource SubtleBrush}"
+                                                                       FontSize="10.5"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,3,0,0">
+                                                                <Run Text="包含："/><Run Text="{Binding ModuleSummary, Mode=OneWay}"/>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <Button Grid.Row="2"
+                                                Content="回滚门派预设"
+                                                Command="{Binding RollbackSelectedSectPresetCommand}"
+                                                HorizontalAlignment="Stretch"/>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="账号归属">
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="360"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,20,0">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="账号归属" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="归属按账号设置。账号内新扫描出的角色会自动跟随这个 Profile。"
+                                           Margin="0,4,0,0"
+                                           FontSize="12"
+                                           Style="{StaticResource MutedText}"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                <TextBlock Text="分配给" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                                <ComboBox ItemsSource="{Binding HostProfileNames}"
+                                          SelectedItem="{Binding SelectedHostProfileName}"
+                                          MinHeight="40"/>
+                                <Button Content="保存账号归属"
+                                        Command="{Binding AssignSelectedAccountCommand}"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="0,10,0,0"/>
+                            </StackPanel>
+
+                            <ListBox ItemsSource="{Binding HostAccounts}"
+                                     SelectedItem="{Binding SelectedHostAccount}"
+                                     MaxHeight="430"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource InputBrush}"
+                                                BorderBrush="{DynamicResource LineBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="14"
+                                                Padding="12"
+                                                Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Account}"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           FontSize="15"
+                                                           FontWeight="Bold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding ProfileName}"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           Margin="0,4,0,0"/>
+                                                <TextBlock Text="{Binding Summary}"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           FontSize="11"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource Card}">
+                        <DockPanel LastChildFill="True">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right"
+                                          Content="显示归档角色"
+                                          IsChecked="{Binding ShowArchivedHostRoles}"
+                                          VerticalAlignment="Center"/>
+                                <StackPanel>
+                                    <TextBlock Text="角色池" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="归档不会删除数据；删除只从本地角色池移除，不会碰游戏文件。"
+                                               Margin="0,4,0,0"
+                                               FontSize="12"
+                                               Style="{StaticResource MutedText}"/>
                                 </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
-        </Grid>
+                            </DockPanel>
+
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                <Button Content="{Binding SelectedHostRole.ArchiveActionText, FallbackValue=归档}"
+                                        Command="{Binding ToggleArchiveHostRoleCommand}"
+                                        CommandParameter="{Binding SelectedHostRole}"
+                                        Margin="0,0,10,0"/>
+                                <Button Content="删除角色"
+                                        Command="{Binding DeleteHostRoleCommand}"
+                                        CommandParameter="{Binding SelectedHostRole}"
+                                        Style="{StaticResource DangerButton}"/>
+                            </StackPanel>
+
+                            <DataGrid ItemsSource="{Binding HostRoles}"
+                                      SelectedItem="{Binding SelectedHostRole}"
+                                      AutoGenerateColumns="False"
+                                      IsReadOnly="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="账号" Binding="{Binding Account}" Width="130"/>
+                                    <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="160"/>
+                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="140"/>
+                                    <DataGridTextColumn Header="门派" Binding="{Binding Sect}" Width="90"/>
+                                    <DataGridTextColumn Header="心法" Binding="{Binding Kungfu}" Width="120"/>
+                                    <DataGridTextColumn Header="装分" Binding="{Binding EquipmentScore}" Width="80"/>
+                                    <DataGridTextColumn Header="归属" Binding="{Binding ProfileName}" Width="120"/>
+                                    <DataGridCheckBoxColumn Header="归档" Binding="{Binding IsArchived}" Width="70"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
             </TabItem>
 
-            <TabItem Header="跨角色覆盖">
+            <TabItem Header="未分类回滚">
+                <Grid Margin="0,14,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.9*"/>
+                        <ColumnDefinition Width="1.1*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左：扁平备份池（不分门派，全部备份版本，可拖） -->
+                    <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,14,0">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="全部备份" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="当前 Profile 下所有备份版本，不分门派/存档格。把任意一条拖到右边角色卡上即可覆盖。"
+                                           Margin="0,4,0,0" FontSize="12" Style="{StaticResource MutedText}"/>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.CanContentScroll="False">
+                                <ItemsControl ItemsSource="{Binding UncategorizedBackups}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,8" Padding="0" CornerRadius="14" Cursor="Hand"
+                                                    Background="{DynamicResource InputBrush}"
+                                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                                    MouseMove="BackupCard_MouseMove"
+                                                    PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown"
+                                                    ToolTip="拖到右边角色卡上覆盖">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="5"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" CornerRadius="14,0,0,14" Background="{DynamicResource AccentBrush}"/>
+                                                    <StackPanel Grid.Column="1" Margin="12,10,12,10">
+                                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource AccentBrush}"
+                                                                   FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding DateText}" Foreground="{DynamicResource TextBrush}"
+                                                                   FontSize="12" Margin="0,3,0,0"/>
+                                                        <TextBlock Text="{Binding Modules}" Foreground="{DynamicResource MutedBrush}"
+                                                                   FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 右：角色卡（放下目标） -->
+                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource Card}">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="拖到角色上覆盖" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="覆盖前会自动备份目标角色；只覆盖下面「覆盖模块」里勾选的部分。请先关闭剑网3。"
+                                           Margin="0,4,0,0" FontSize="12" Style="{StaticResource MutedText}"/>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.CanContentScroll="False">
+                                <ItemsControl ItemsSource="{Binding Characters}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Width="216" Height="86" Margin="0,0,10,10" Padding="12" CornerRadius="14"
+                                                    Background="{DynamicResource PanelAltBrush}"
+                                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                                    AllowDrop="True"
+                                                    DragEnter="RoleCard_DragEnter" DragOver="RoleCard_DragOver"
+                                                    DragLeave="RoleCard_DragLeave" Drop="RoleCard_Drop">
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding CharacterName}" Foreground="{DynamicResource AccentBrush}"
+                                                               FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Server}" Foreground="{DynamicResource TextBrush}"
+                                                               FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding SectTag}" Foreground="{DynamicResource MutedBrush}"
+                                                               FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 底：覆盖模块（跟门派/账号页共用同一份勾选） -->
+                    <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="覆盖模块" Style="{StaticResource SectionTitle}"
+                                       VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <ItemsControl ItemsSource="{Binding ModuleChoices}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding Name}"
+                                                  Width="150" Margin="0,0,12,6" VerticalAlignment="Center">
+                                            <CheckBox.Style>
+                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource HighRiskBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </CheckBox.Style>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="备份 / 历史" Visibility="Collapsed">
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="300"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- ===== 主区 ===== -->
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0">
+                        <StackPanel>
+                            <!-- header -->
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" CornerRadius="13" Padding="12,9" Background="#247FB685" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="8" Height="8" Fill="#7FB685" VerticalAlignment="Center"/>
+                                        <TextBlock Text="游戏未运行 · 可恢复" Margin="9,0,0,0" FontSize="13" FontWeight="Bold" Foreground="#7FB685"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border DockPanel.Dock="Left" CornerRadius="13" Padding="12,8" Margin="10,0,0,0" Background="{DynamicResource PanelAltBrush}" VerticalAlignment="Center">
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="320">
+                                        <Run Text="{Binding GamePath, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Characters.Count, Mode=OneWay}"/><Run Text=" 个角色"/>
+                                    </TextBlock>
+                                </Border>
+                                <Button Content="创建备份" Command="{Binding CreateBackupCommand}" Style="{StaticResource PrimaryButton}"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center" Padding="20,11" FontWeight="Bold"/>
+                            </DockPanel>
+
+                            <!-- 角色 -->
+                            <DockPanel Margin="0,24,0,14">
+                                <TextBlock Text="角色" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                <TextBlock Text="来源角色 · 高亮为当前" Margin="10,3,0,0" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                                <CheckBox DockPanel.Dock="Right" HorizontalAlignment="Right" IsChecked="{Binding ShowCurrentProfileOnly}"
+                                          Content="只看当前 Profile" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ListBox ItemsSource="{Binding Characters}" SelectedItem="{Binding SelectedCharacter}"
+                                     Background="Transparent" BorderThickness="0" MaxHeight="360"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Margin" Value="0,0,16,16"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="cb" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                                            BorderThickness="1" CornerRadius="18" Padding="18" Cursor="Hand" MinHeight="150">
+                                                        <DockPanel LastChildFill="False">
+                                                            <Grid DockPanel.Dock="Top">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Account}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
+                                                                    <TextBlock Text=" · " FontSize="11.5" Foreground="{DynamicResource MutedBrush}"/>
+                                                                    <TextBlock Text="{Binding Server}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
+                                                                </StackPanel>
+                                                                <Ellipse x:Name="dot" Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Center" Fill="{DynamicResource AccentBrush}"/>
+                                                            </Grid>
+                                                            <Border x:Name="sectChip" DockPanel.Dock="Top" Margin="0,16,0,0" HorizontalAlignment="Left" CornerRadius="8" Padding="10,3" Background="{DynamicResource PanelAltBrush}">
+                                                                <TextBlock Text="{Binding SectTag}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                                                            </Border>
+                                                            <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
+                                                                <TextBlock Text="{Binding EquipmentScore, StringFormat=装分 {0}}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource SubtleBrush}" Margin="0,0,0,4"/>
+                                                                <TextBlock Text="{Binding CharacterName}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="cb" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                            <Setter TargetName="cb" Property="BorderThickness" Value="2"/>
+                                                            <Setter TargetName="cb" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter TargetName="sectChip" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+
+                            <!-- 保存档 -->
+                            <DockPanel Margin="0,8,0,14">
+                                <TextBlock Text="保存档" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Slots.Count, StringFormat=共 {0} 档}" Margin="10,3,0,0" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ListBox ItemsSource="{Binding Slots}" SelectedItem="{Binding SelectedSlot}"
+                                     Background="Transparent" BorderThickness="0" MaxHeight="320"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Margin" Value="0,0,0,4"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="rb"
+                                                            CornerRadius="14"
+                                                            Padding="12,9"
+                                                            Background="Transparent"
+                                                            BorderBrush="{DynamicResource LineBrush}"
+                                                            BorderThickness="1"
+                                                            Cursor="Hand"
+                                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                        <Border.ContextMenu>
+                                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                <MenuItem Header="重命名预设"
+                                                                          IsEnabled="{Binding HasData}"
+                                                                          Command="{Binding PlacementTarget.Tag.RenameSlotCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                          CommandParameter="{Binding}"/>
+                                                            </ContextMenu>
+                                                        </Border.ContextMenu>
+                                                        <DockPanel LastChildFill="True">
+                                                            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="11" Background="{DynamicResource InputBrush}" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding NumberText}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="3" Background="{Binding SectColor}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                                            <Button DockPanel.Dock="Right" Content="{Binding FavoriteText}"
+                                                                    Command="{Binding DataContext.ToggleSlotFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}" Background="Transparent" BorderThickness="0" Foreground="#D9B25C" FontSize="15" Width="26" Padding="0" VerticalAlignment="Center"/>
+                                                            <Border DockPanel.Dock="Right" CornerRadius="8" Padding="9,3" VerticalAlignment="Center" Background="{DynamicResource PanelAltBrush}" Margin="8,0,4,0">
+                                                                <TextBlock Text="{Binding KindText}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
+                                                            </Border>
+                                                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding KindText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="rb" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter TargetName="rb" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+
+                            <!-- 备份模块 -->
+                            <DockPanel Margin="0,8,0,12">
+                                <TextBlock Text="备份模块" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                <TextBlock Text="通用档默认仅含安全模块 · 高风险需手动勾选" Margin="10,3,0,0" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding ModuleChoices}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,12,12">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center"/>
+                                                    <Border DockPanel.Dock="Right" HorizontalAlignment="Right" CornerRadius="7" Padding="8,2" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
+                                                                        <Setter Property="Background" Value="#29D9B25C"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock FontSize="10" FontWeight="Bold">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="通用"/>
+                                                                    <Setter Property="Foreground" Value="#7FB685"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
+                                                                            <Setter Property="Text" Value="⚠ 高风险"/>
+                                                                            <Setter Property="Foreground" Value="#D9B25C"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ===== 右栏 ===== -->
+                    <Border Grid.Column="1" Background="{DynamicResource AppBackground}" CornerRadius="16" Padding="20">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="备份 / 恢复" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="选角色 + 档位 → 创建备份；选历史版本 → 恢复" Margin="0,4,0,12" Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="保存档名称" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                                <TextBox Text="{Binding SlotNameDraft, UpdateSourceTrigger=PropertyChanged}"/>
+                                <TextBlock Text="门派/心法标签" Style="{StaticResource MutedText}" Margin="0,12,0,6"/>
+                                <ComboBox ItemsSource="{Binding SectOptions}" SelectedItem="{Binding SelectedSectOption}" Style="{StaticResource SectComboBoxStyle}"/>
+                                <TextBlock Text="备注" Style="{StaticResource MutedText}" Margin="0,12,0,6"/>
+                                <TextBox Text="{Binding NoteDraft, UpdateSourceTrigger=PropertyChanged}" MinHeight="50" TextWrapping="Wrap" AcceptsReturn="True"/>
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button Content="创建备份" Command="{Binding CreateBackupCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"/>
+                                    <Button Grid.Column="1" Content="恢复到角色" Command="{Binding RestoreBackupCommand}" Style="{StaticResource DangerButton}" Margin="6,0,0,0"/>
+                                </Grid>
+
+                                <TextBlock Text="存储" Style="{StaticResource SectionTitle}" Margin="0,22,0,12"/>
+                                <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,12">
+                                    <DockPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="保存档位" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Text="共 99 档" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Grid DockPanel.Dock="Right" Width="50" Height="50" HorizontalAlignment="Right">
+                                            <Ellipse Stroke="{DynamicResource InputBrush}" StrokeThickness="6"/>
+                                            <Ellipse Stroke="{DynamicResource AccentBrush}" StrokeThickness="6" StrokeDashArray="2.5 10" StrokeDashCap="Round"/>
+                                            <TextBlock Text="{Binding Slots.Count, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                                        </Grid>
+                                    </DockPanel>
+                                </Border>
+                                <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="16" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                                    <DockPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="网盘同步" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Text="恢复前自动快照 · 可回滚" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Ellipse DockPanel.Dock="Right" Width="46" Height="46" HorizontalAlignment="Right" Stroke="#6E9ECC" StrokeThickness="6"/>
+                                    </DockPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource PanelBrush}" CornerRadius="20" Padding="18" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,18,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="云端同步" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock Text="恢复前自动创建快照 · 安全可回滚 · 支持坚果云 / GDrive" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                        <TextBox Text="{Binding SyncFolder, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Button Content="选择目录" Command="{Binding ChooseSyncFolderCommand}" Margin="0,0,6,0"/>
+                                            <Button Grid.Column="1" Content="同步备份" Command="{Binding SyncSelectedBackupCommand}" Style="{StaticResource PrimaryButton}" Margin="6,0,0,0"/>
+                                        </Grid>
+                                        <Button Content="打开 data 目录" Command="{Binding OpenDataFolderCommand}" Margin="0,10,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource PanelAltBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="12" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="当前角色历史版本" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                                        <ListBox Margin="0,8,0,0" MaxHeight="150" ItemsSource="{Binding RecentBackups}" SelectedItem="{Binding SelectedBackup}" Background="Transparent" BorderThickness="0">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,2">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Kind}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                                            <TextBlock Text="{Binding SlotNumber, StringFormat=  Slot {0:00}}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding CreatedAt}" FontSize="10" Foreground="{DynamicResource SubtleBrush}"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <TextBlock Text="{Binding RiskSummary}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="跨角色覆盖" Visibility="Collapsed">
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="300"/>
@@ -781,12 +1715,21 @@
                                                         Height="88"
                                                         Margin="0,0,10,10"
                                                         Padding="10"
-                                                        Background="{StaticResource InputBrush}"
-                                                        BorderBrush="{StaticResource LineBrush}"
+                                                        Background="{DynamicResource InputBrush}"
+                                                        BorderBrush="{DynamicResource LineBrush}"
                                                         BorderThickness="1"
-                                                        CornerRadius="0"
+                                                        CornerRadius="14"
                                                         MouseMove="SlotCard_MouseMove"
-                                                        PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown">
+                                                        PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown"
+                                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                            <MenuItem Header="重命名预设"
+                                                                      IsEnabled="{Binding HasData}"
+                                                                      Command="{Binding PlacementTarget.Tag.RenameSlotCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding}"/>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
                                                     <Grid>
                                                         <Grid.RowDefinitions>
                                                             <RowDefinition Height="Auto"/>
@@ -799,7 +1742,7 @@
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="28"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <Border Grid.RowSpan="3" Background="{Binding SectColor}" CornerRadius="0"/>
+                                                        <Border Grid.RowSpan="3" Background="{Binding SectColor}" CornerRadius="2"/>
                                                         <TextBlock Grid.Column="2" Text="{Binding NumberText}" FontWeight="Bold"/>
                                                         <Button Grid.Column="3"
                                                                 Content="{Binding FavoriteText}"
@@ -811,11 +1754,11 @@
                                                                 Width="24"/>
                                                         <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2"
                                                                    Text="{Binding Name}"
-                                                                   Foreground="{StaticResource MutedBrush}"
+                                                                   Foreground="{DynamicResource MutedBrush}"
                                                                    TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Grid.Row="2" Grid.Column="2"
                                                                    Text="{Binding MatchText}"
-                                                                   Foreground="{StaticResource AccentBrush}"
+                                                                   Foreground="{DynamicResource AccentBrush}"
                                                                    FontSize="11"/>
                                                     </Grid>
                                                 </Border>
@@ -836,15 +1779,24 @@
                                                         Height="68"
                                                         Margin="0,0,10,10"
                                                         Padding="10"
-                                                        Background="{StaticResource PanelAltBrush}"
-                                                        BorderBrush="{StaticResource AccentBrush}"
+                                                        Background="{DynamicResource PanelAltBrush}"
+                                                        BorderBrush="{DynamicResource AccentBrush}"
                                                         BorderThickness="1"
-                                                        CornerRadius="0"
+                                                        CornerRadius="14"
                                                         MouseMove="SlotCard_MouseMove"
-                                                        PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown">
+                                                        PreviewMouseLeftButtonDown="SlotCard_PreviewMouseLeftButtonDown"
+                                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                            <MenuItem Header="重命名预设"
+                                                                      IsEnabled="{Binding HasData}"
+                                                                      Command="{Binding PlacementTarget.Tag.RenameSlotCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding}"/>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding NumberText}" FontWeight="Bold"/>
-                                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -878,10 +1830,10 @@
                                                     Height="118"
                                                     Margin="0,0,12,12"
                                                     Padding="12"
-                                                    Background="{StaticResource InputBrush}"
-                                                    BorderBrush="{StaticResource LineBrush}"
+                                                    Background="{DynamicResource InputBrush}"
+                                                    BorderBrush="{DynamicResource LineBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="0"
+                                                    CornerRadius="14"
                                                     AllowDrop="True"
                                                     DragEnter="RoleCard_DragEnter"
                                                     Drop="RoleCard_Drop"
@@ -889,9 +1841,9 @@
                                                     DragOver="RoleCard_DragOver">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding CharacterName}" FontSize="16" FontWeight="Bold"/>
-                                                    <TextBlock Text="{Binding Server}" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding SectTag}" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding EquipmentScore, StringFormat=装分 {0}}" Foreground="{StaticResource SubtleBrush}" FontSize="11"/>
+                                                    <TextBlock Text="{Binding Server}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding SectTag}" Foreground="{DynamicResource AccentBrush}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding EquipmentScore, StringFormat=装分 {0}}" Foreground="{DynamicResource SubtleBrush}" FontSize="11"/>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -903,23 +1855,110 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="截图管理">
-                <local:ScreenshotManagerView DataContext="{Binding ScreenshotManager}"/>
-            </TabItem>
-
             <TabItem Header="宏 / 动作栏">
                 <local:MacroPresetManagerView DataContext="{Binding MacroPresetManager}"/>
+            </TabItem>
+
+            <TabItem Header="设置">
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左：游戏路径 / 读取 -->
+                    <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,10,0">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="游戏路径" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="读不出角色时在这里指定剑网3根目录或 userdata 目录；也可以用下面自动搜索到的结果。"
+                                           Margin="0,4,0,0" FontSize="12" Style="{StaticResource MutedText}"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Top">
+                                <Border Background="{DynamicResource InputBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="当前路径" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                                        <TextBlock Text="{Binding GamePath, Mode=OneWay}" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0"/>
+                                        <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}" FontSize="12">
+                                            <Run Text="已读取 "/><Run Text="{Binding Characters.Count, Mode=OneWay}"/><Run Text=" 个角色"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="选择目录…" Command="{Binding ChooseGamePathCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
+                                    <Button Content="自动搜索" Command="{Binding ScanGamePathsCommand}" Style="{StaticResource ToggleInactiveButton}" Margin="0,0,8,0"/>
+                                    <Button Content="↻ 重新读取角色" Command="{Binding ScanCharactersCommand}" Style="{StaticResource ToggleInactiveButton}"/>
+                                </StackPanel>
+
+                                <TextBlock Text="自动搜索到的目录" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,14,0,6"/>
+                            </StackPanel>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding ScanRoots}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                                    BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,0,0,8">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="使用"
+                                                            Command="{Binding DataContext.UseScanRootCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource ToggleInactiveButton}"
+                                                            VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 右：云同步 + 删除说明 -->
+                    <Border Grid.Column="1" Style="{StaticResource Card}" Margin="10,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="云同步目录" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="备份版本可同步到 OneDrive / Google Drive 的本地文件夹。"
+                                       Margin="0,4,0,10" FontSize="12" Style="{StaticResource MutedText}"/>
+                            <Border Background="{DynamicResource InputBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="当前同步目录" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                                    <TextBlock Text="{Binding SyncFolder, Mode=OneWay, TargetNullValue=未设置, FallbackValue=未设置}"
+                                               TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Content="选择目录…" Command="{Binding ChooseSyncFolderCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
+
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,18,0,18"/>
+
+                            <TextBlock Text="清理" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,6,0,10" FontSize="12" Style="{StaticResource MutedText}"
+                                       Text="旧版本恢复时会在角色目录里留下大量 .bak 副本文件。点这里把它们移到系统回收站（可还原），游戏本体文件不受影响。"/>
+                            <Button Content="清理恢复残留 (.bak)" Command="{Binding CleanRestoreDebrisCommand}" HorizontalAlignment="Left"/>
+
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,18,0,18"/>
+
+                            <TextBlock Text="删除角色" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12" Style="{StaticResource MutedText}"
+                                       Text="在账号列表 / 角色卡右键删除角色时，会把该角色的配置目录移到系统回收站——之后可以从 Windows 回收站还原。删除前请先关闭剑网3，否则游戏会把配置写回。"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </TabItem>
         </TabControl>
 
         <Border Grid.Row="1"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource LineBrush}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1"
-                CornerRadius="0"
+                CornerRadius="12"
                 Padding="12,8">
             <TextBlock Text="提示：保存档可跨角色覆盖；门派不匹配时会额外提醒宏、技能/动作按钮和完整 dump 的覆盖风险。覆盖前始终会自动备份目标角色。"
-                       Foreground="{StaticResource MutedBrush}"
+                       Foreground="{DynamicResource MutedBrush}"
                        TextWrapping="Wrap"/>
         </Border>
     </Grid>

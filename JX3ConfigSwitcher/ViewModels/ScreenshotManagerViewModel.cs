@@ -11,7 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using JX3ConfigSwitcher.Services;
 using FolderBrowserDialog = System.Windows.Forms.FolderBrowserDialog;
 using DialogResult = System.Windows.Forms.DialogResult;
-using MessageBox = System.Windows.MessageBox;
+using MessageBox = JX3ConfigSwitcher.Views.AppDialog;
 
 namespace JX3ConfigSwitcher.ViewModels;
 

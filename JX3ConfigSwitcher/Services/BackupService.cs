@@ -7,6 +7,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using JX3ConfigSwitcher.Models;
+using VbFileSystem = Microsoft.VisualBasic.FileIO.FileSystem;
+using VbUIOption = Microsoft.VisualBasic.FileIO.UIOption;
+using VbRecycleOption = Microsoft.VisualBasic.FileIO.RecycleOption;
 
 namespace JX3ConfigSwitcher.Services;
 
@@ -14,6 +17,8 @@ public sealed class BackupService
 {
     private const string SkillPlacementEntryPath = "special/skill-placement.json";
     private const string MacroEntryPath = "special/macros.json";
+    private const int CharacterRollbackKeep = 5;
+    private const int SectRollbackKeep = 10;
 
     private readonly PortablePaths _paths;
     private readonly ProfileRepository _repository;
@@ -21,6 +26,7 @@ public sealed class BackupService
     private readonly GameProcessGuard _processGuard;
     private readonly SkillPlacementService _skillPlacementService;
     private readonly GameMacroService _gameMacroService;
+    private readonly CndkLuaFile _cndkLuaFile = new();
     private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
     public BackupService(
@@ -69,6 +75,11 @@ public sealed class BackupService
             manifest.ContainsDump,
             DateTime.Now);
         _repository.AddBackupVersion(record);
+        if (SectCatalog.FindFamilyBySlotNumber(slotNumber) is not null)
+        {
+            _repository.PruneBackupVersions(profile.Id, slotNumber, SectRollbackKeep);
+        }
+
         _repository.AddLog("Info", $"创建备份：{profile.Name} / {slotNumber:00} / {slotName}");
         return record;
     }
@@ -101,6 +112,12 @@ public sealed class BackupService
             manifest.ContainsDump,
             DateTime.Now);
         _repository.AddBackupVersion(record);
+        _repository.PruneBackupVersions(
+            profile.Id,
+            0,
+            CharacterRollbackKeep,
+            target.CharacterPath,
+            SaveKind.AutoSnapshot);
         _repository.AddLog("Info", $"危险操作前自动快照：{target.DisplayName}");
         return record;
     }
@@ -115,7 +132,9 @@ public sealed class BackupService
         var modules = selectedModules.Distinct().ToHashSet();
         using var archive = ZipFile.OpenRead(packagePath);
         var manifest = ReadManifest(archive);
-        foreach (var file in manifest.Files.Where(file => modules.Contains(file.Module) && !file.RelativePath.StartsWith("special/", StringComparison.OrdinalIgnoreCase)))
+        foreach (var file in manifest.Files.Where(file => modules.Contains(file.Module)
+                     && !file.RelativePath.StartsWith("special/", StringComparison.OrdinalIgnoreCase)
+                     && !ConfigClassifier.IsRestoreDebris(file.RelativePath)))
         {
             var entry = archive.GetEntry("files/" + file.RelativePath.Replace('\\', '/'));
             if (entry is null)
@@ -123,8 +142,29 @@ public sealed class BackupService
                 continue;
             }
 
-            var destination = Path.GetFullPath(Path.Combine(target.CharacterPath, file.RelativePath));
-            if (!destination.StartsWith(Path.GetFullPath(target.CharacterPath), StringComparison.OrdinalIgnoreCase))
+            string destinationRoot;
+            string relativeUnderRoot;
+            if (file.RelativePath.Replace('\\', '/').StartsWith("plugin/", StringComparison.OrdinalIgnoreCase))
+            {
+                // 插件配置（剑心/茗伊）不在角色目录里，落到本客户端的 interface 根。
+                var interfaceRoot = TryGetInterfaceRoot(target.CharacterPath);
+                if (interfaceRoot is null)
+                {
+                    _repository.AddLog("Warn", "找不到目标客户端的 interface 目录，已跳过插件配置。");
+                    continue;
+                }
+
+                destinationRoot = interfaceRoot;
+                relativeUnderRoot = file.RelativePath.Replace('\\', '/')["plugin/".Length..];
+            }
+            else
+            {
+                destinationRoot = target.CharacterPath;
+                relativeUnderRoot = file.RelativePath;
+            }
+
+            var destination = Path.GetFullPath(Path.Combine(destinationRoot, relativeUnderRoot));
+            if (!destination.StartsWith(Path.GetFullPath(destinationRoot), StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException($"备份包包含非法路径：{file.RelativePath}");
             }
@@ -133,31 +173,209 @@ public sealed class BackupService
             ExtractEntryAtomically(entry, destination);
         }
 
+        // 界面布局 / 快捷键 / 显示聊天 的真身大多在 userpreferences.jx3dat（完整 dump）里：
+        // 没勾"完整 dump"时，从备份包的 dump 抽出所勾模块对应的键组合并进目标 dump，
+        // 否则这几个勾选对 dump 内的内容毫无作用（"选了界面布局却什么都没复制"就是这么来的）。
+        if (!modules.Contains(ConfigModule.FullDump)
+            && modules.Any(UserPrefsSectionService.MergeableModules.Contains))
+        {
+            MergeDumpSections(archive, target, modules);
+        }
+
         if (modules.Contains(ConfigModule.ActionButtons))
         {
-            var entry = archive.GetEntry(SkillPlacementEntryPath)
-                ?? throw new InvalidDataException("备份包不包含独立技能摆放快照，无法只恢复技能/动作按钮。");
-            using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
-            var snapshot = _skillPlacementService.Deserialize(reader.ReadToEnd());
-            _skillPlacementService.RestoreToCharacter(target.CharacterPath, snapshot);
+            // 备份包里没有独立技能摆放（来源当时就没有，比如服务器同步），或目标角色还没登录生成
+            // userpreferences.jx3dat 无法写入——都跳过这个模块、记日志即可，不要抛异常阻断其它模块的覆盖。
+            var entry = archive.GetEntry(SkillPlacementEntryPath);
+            if (entry is null)
+            {
+                _repository.AddLog("Warn", "备份包不含独立技能摆放快照，已跳过技能/动作按钮。");
+            }
+            else
+            {
+                try
+                {
+                    using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                    var snapshot = _skillPlacementService.Deserialize(reader.ReadToEnd());
+                    _skillPlacementService.RestoreToCharacter(target.CharacterPath, snapshot);
+                }
+                catch (FileNotFoundException ex)
+                {
+                    _repository.AddLog("Warn", $"目标角色无法写入技能/动作按钮（{ex.Message}），已跳过该模块。");
+                }
+            }
         }
 
         if (modules.Contains(ConfigModule.Macros))
         {
             var entry = archive.GetEntry(MacroEntryPath);
-            if (entry is not null)
+            if (entry is null)
             {
-                using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
-                var snapshot = _gameMacroService.Deserialize(reader.ReadToEnd());
-                _gameMacroService.RestoreToCharacter(target.CharacterPath, snapshot);
+                _repository.AddLog("Warn", "备份包不含宏数据，已跳过宏。");
             }
-            else if (!manifest.Files.Any(file => file.Module == ConfigModule.Macros))
+            else
             {
-                throw new InvalidDataException("备份包不包含宏数据。");
+                try
+                {
+                    using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                    var snapshot = _gameMacroService.Deserialize(reader.ReadToEnd());
+                    _gameMacroService.RestoreToCharacter(target.CharacterPath, snapshot);
+                }
+                catch (FileNotFoundException ex)
+                {
+                    _repository.AddLog("Warn", $"目标角色无法写入宏（{ex.Message}），已跳过该模块。");
+                }
             }
         }
 
         _repository.AddLog("Info", $"恢复备份到：{target.DisplayName}");
+    }
+
+    /// <summary>
+    /// 把角色的配置目录移到系统回收站（可从 Windows 回收站还原）。
+    /// 用于"删除角色"：以前只从名册移除、目录还在下次扫描又回来；现在真正移走但可恢复。
+    /// </summary>
+    public void RecycleCharacterConfig(CharacterConfig character)
+    {
+        if (_processGuard.IsGameRunning())
+        {
+            throw new InvalidOperationException("检测到剑网3正在运行。为避免游戏把配置写回，请关闭游戏后再删除角色。");
+        }
+
+        var path = character.CharacterPath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new InvalidOperationException("这个角色没有本地配置目录，无法删除到回收站。");
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        if (!Directory.Exists(fullPath))
+        {
+            throw new DirectoryNotFoundException($"角色目录不存在：{fullPath}");
+        }
+
+        // 安全护栏：只允许删 userdata 下的角色目录（扫描出来的 CharacterPath 一定在 userdata 里），
+        // 且路径要足够深，避免有人把游戏根 / 磁盘根之类误当角色目录整个扔进回收站。
+        var segments = fullPath
+            .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Where(segment => !string.IsNullOrWhiteSpace(segment))
+            .ToArray();
+        if (!segments.Any(segment => segment.Equals("userdata", StringComparison.OrdinalIgnoreCase))
+            || segments.Length < 3)
+        {
+            throw new InvalidOperationException($"路径看起来不是角色配置目录，拒绝删除：{fullPath}");
+        }
+
+        VbFileSystem.DeleteDirectory(fullPath, VbUIOption.OnlyErrorDialogs, VbRecycleOption.SendToRecycleBin);
+        _repository.AddLog("Info", $"删除角色配置到回收站：{character.DisplayName}（{fullPath}）");
+    }
+
+    /// <summary>从备份包的 dump 抽出所选模块的键组，合并写入目标角色的 dump（原子替换，同组整体换新）。</summary>
+    private void MergeDumpSections(ZipArchive archive, CharacterConfig target, IReadOnlyCollection<ConfigModule> modules)
+    {
+        var entry = archive.GetEntry("files/userpreferences.jx3dat");
+        if (entry is null)
+        {
+            _repository.AddLog("Warn", "备份包不含 userpreferences.jx3dat，界面布局/快捷键/显示聊天 的 dump 内容无法合并（其余独立文件已照常写入）。");
+            return;
+        }
+
+        var targetPath = Path.Combine(target.CharacterPath, "userpreferences.jx3dat");
+        if (!File.Exists(targetPath))
+        {
+            _repository.AddLog("Warn", "目标角色缺少 userpreferences.jx3dat（未登录生成），已跳过 dump 分组合并。");
+            return;
+        }
+
+        // 备份包里的 dump 也是 CNDK 文件，先解出 Lua 文本
+        string sourceLua;
+        using (var stream = entry.Open())
+        using (var memory = new MemoryStream())
+        {
+            stream.CopyTo(memory);
+            var bytes = memory.ToArray();
+            if (bytes.Length < 16)
+            {
+                _repository.AddLog("Warn", "备份包里的 dump 无法解析，已跳过分组合并。");
+                return;
+            }
+
+            sourceLua = ChineseTextEncoding.Decode(bytes.Skip(16).ToArray());
+        }
+
+        if (!UserPrefsSectionService.HasSections(sourceLua, modules))
+        {
+            _repository.AddLog("Warn", "备份包的 dump 里没有所选模块对应的内容，已跳过分组合并。");
+            return;
+        }
+
+        var targetLua = _cndkLuaFile.ReadPayloadText(targetPath);
+        var merged = UserPrefsSectionService.MergeSections(targetLua, sourceLua, modules);
+        var tempPath = targetPath + $".sections-{Guid.NewGuid():N}.tmp";
+        try
+        {
+            _cndkLuaFile.WritePayloadText(tempPath, merged);
+            _cndkLuaFile.ValidateHeader(tempPath);
+            File.Replace(tempPath, targetPath, targetPath + ".pre-restore.bak", ignoreMetadataErrors: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+
+        var mergedNames = modules.Where(UserPrefsSectionService.MergeableModules.Contains).Select(GetModuleName);
+        _repository.AddLog("Info", $"已按组合并 dump 内容：{string.Join("、", mergedNames)}");
+    }
+
+    /// <summary>从角色目录向上找到 userdata 的上级（客户端版本根），返回其 interface 目录。</summary>
+    internal static string? TryGetInterfaceRoot(string characterPath)
+    {
+        var dir = new DirectoryInfo(characterPath);
+        while (dir is not null)
+        {
+            if (dir.Name.Equals("userdata", StringComparison.OrdinalIgnoreCase) && dir.Parent is not null)
+            {
+                var candidate = Path.Combine(dir.Parent.FullName, "interface");
+                return Directory.Exists(candidate) ? candidate : null;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
+    }
+
+    /// <summary>清理一个角色目录里恢复过程留下的 .bak/.tmp 残留（移到回收站），返回清掉的文件数。</summary>
+    public int CleanRestoreDebris(string characterPath)
+    {
+        if (string.IsNullOrWhiteSpace(characterPath) || !Directory.Exists(characterPath))
+        {
+            return 0;
+        }
+
+        var cleaned = 0;
+        foreach (var file in Directory.EnumerateFiles(characterPath, "*.*", SearchOption.AllDirectories))
+        {
+            if (!ConfigClassifier.IsRestoreDebris(Path.GetFileName(file)))
+            {
+                continue;
+            }
+
+            try
+            {
+                VbFileSystem.DeleteFile(file, VbUIOption.OnlyErrorDialogs, VbRecycleOption.SendToRecycleBin);
+                cleaned++;
+            }
+            catch
+            {
+                // 单个文件清不掉（被占用等）不影响其它，继续。
+            }
+        }
+
+        return cleaned;
     }
 
     public void CopyCharacterConfig(
@@ -236,6 +454,8 @@ public sealed class BackupService
             ConfigModule.Macros => "宏",
             ConfigModule.ActionButtons => "技能/动作按钮",
             ConfigModule.FullDump => "完整 dump",
+            ConfigModule.MingYiPlugin => "茗伊插件配置",
+            ConfigModule.JianXinPlugin => "剑心插件配置",
             _ => module.ToString()
         };
     }
@@ -285,53 +505,136 @@ public sealed class BackupService
 
             if (modules.Contains(ConfigModule.ActionButtons))
             {
-                try
+                // 来源角色可能没有可抽取的技能摆放（服务器同步 / 该角色还没登录生成本地配置）。
+                // 这种情况下跳过这个模块、记一条日志即可，不要抛异常把整个备份 / 覆盖也一起废掉。
+                if (_skillPlacementService.CanExtractFromCharacter(sourcePath))
                 {
-                    var snapshot = _skillPlacementService.ExtractFromCharacter(sourcePath);
-                    var json = _skillPlacementService.Serialize(snapshot);
-                    var bytes = Encoding.UTF8.GetBytes(json);
-                    var skillEntry = archive.CreateEntry(SkillPlacementEntryPath, CompressionLevel.Optimal);
-                    using (var stream = skillEntry.Open())
+                    try
                     {
-                        stream.Write(bytes, 0, bytes.Length);
-                    }
+                        var snapshot = _skillPlacementService.ExtractFromCharacter(sourcePath);
+                        var json = _skillPlacementService.Serialize(snapshot);
+                        var bytes = Encoding.UTF8.GetBytes(json);
+                        var skillEntry = archive.CreateEntry(SkillPlacementEntryPath, CompressionLevel.Optimal);
+                        using (var stream = skillEntry.Open())
+                        {
+                            stream.Write(bytes, 0, bytes.Length);
+                        }
 
-                    entries.Add(new BackupFileEntry(
-                        SkillPlacementEntryPath,
-                        bytes.Length,
-                        ComputeSha256(bytes),
-                        ConfigModule.ActionButtons,
-                        true));
+                        entries.Add(new BackupFileEntry(
+                            SkillPlacementEntryPath,
+                            bytes.Length,
+                            ComputeSha256(bytes),
+                            ConfigModule.ActionButtons,
+                            true));
+                    }
+                    catch (Exception) when (kind is SaveKind.AutoSnapshot)
+                    {
+                        _repository.AddLog("Warn", "自动快照未能抽取独立技能摆放；已继续保存其它配置。");
+                    }
                 }
-                catch (Exception) when (kind is SaveKind.AutoSnapshot)
+                else
                 {
-                    _repository.AddLog("Warn", "自动快照未能抽取独立技能摆放；已继续保存其它配置。");
+                    _repository.AddLog("Warn", "来源角色没有可抽取的技能/动作按钮数据（可能是服务器同步或未登录生成），已跳过该模块。");
                 }
             }
 
             if (modules.Contains(ConfigModule.Macros))
             {
-                try
+                if (_gameMacroService.CanExtractFromCharacter(sourcePath))
                 {
-                    var snapshot = _gameMacroService.ExtractFromCharacter(sourcePath);
-                    var json = _gameMacroService.Serialize(snapshot);
-                    var bytes = Encoding.UTF8.GetBytes(json);
-                    var macroEntry = archive.CreateEntry(MacroEntryPath, CompressionLevel.Optimal);
-                    using (var stream = macroEntry.Open())
+                    try
                     {
-                        stream.Write(bytes, 0, bytes.Length);
+                        var snapshot = _gameMacroService.ExtractFromCharacter(sourcePath);
+                        var json = _gameMacroService.Serialize(snapshot);
+                        var bytes = Encoding.UTF8.GetBytes(json);
+                        var macroEntry = archive.CreateEntry(MacroEntryPath, CompressionLevel.Optimal);
+                        using (var stream = macroEntry.Open())
+                        {
+                            stream.Write(bytes, 0, bytes.Length);
+                        }
+
+                        entries.Add(new BackupFileEntry(
+                            MacroEntryPath,
+                            bytes.Length,
+                            ComputeSha256(bytes),
+                            ConfigModule.Macros,
+                            true));
+                    }
+                    catch (Exception) when (kind is SaveKind.AutoSnapshot)
+                    {
+                        _repository.AddLog("Warn", "自动快照未能抽取独立宏；已继续保存其它配置。");
+                    }
+                }
+                else
+                {
+                    _repository.AddLog("Warn", "来源角色没有可抽取的宏数据（可能是服务器同步或未登录生成），已跳过该模块。");
+                }
+            }
+
+            // 剑心 / 茗伊插件配置：不在角色目录里，从客户端 interface 根收集。
+            // 只收小而有价值的部分（JX#DATA 全量约几十 K；my#data 只收各账户 config，
+            // 绝不碰 cache/logs/audio/chat_log 那几百 MB）。
+            if (modules.Contains(ConfigModule.JianXinPlugin) || modules.Contains(ConfigModule.MingYiPlugin))
+            {
+                var interfaceRoot = TryGetInterfaceRoot(sourcePath);
+                if (interfaceRoot is null)
+                {
+                    _repository.AddLog("Warn", "找不到客户端 interface 目录，已跳过插件配置备份。");
+                }
+                else
+                {
+                    void AddPluginTree(string rootDir, string zipPrefix, ConfigModule module)
+                    {
+                        if (!Directory.Exists(rootDir))
+                        {
+                            _repository.AddLog("Warn", $"{GetModuleName(module)}：目录不存在（{rootDir}），已跳过。");
+                            return;
+                        }
+
+                        foreach (var file in Directory.EnumerateFiles(rootDir, "*.*", SearchOption.AllDirectories))
+                        {
+                            var relative = Path.GetRelativePath(rootDir, file).Replace('\\', '/');
+                            if (ConfigClassifier.IsRestoreDebris(relative))
+                            {
+                                continue;
+                            }
+
+                            var entryPath = zipPrefix + relative;
+                            archive.CreateEntryFromFile(file, "files/" + entryPath, CompressionLevel.Optimal);
+                            entries.Add(new BackupFileEntry(
+                                entryPath,
+                                new FileInfo(file).Length,
+                                ComputeSha256(file),
+                                module,
+                                false));
+                        }
                     }
 
-                    entries.Add(new BackupFileEntry(
-                        MacroEntryPath,
-                        bytes.Length,
-                        ComputeSha256(bytes),
-                        ConfigModule.Macros,
-                        true));
-                }
-                catch (Exception) when (kind is SaveKind.AutoSnapshot)
-                {
-                    _repository.AddLog("Warn", "自动快照未能抽取独立宏；已继续保存其它配置。");
+                    if (modules.Contains(ConfigModule.JianXinPlugin))
+                    {
+                        AddPluginTree(Path.Combine(interfaceRoot, "JX#DATA"), "plugin/JX#DATA/", ConfigModule.JianXinPlugin);
+                    }
+
+                    if (modules.Contains(ConfigModule.MingYiPlugin))
+                    {
+                        var myData = Path.Combine(interfaceRoot, "my#data");
+                        if (Directory.Exists(myData))
+                        {
+                            foreach (var accountDir in Directory.EnumerateDirectories(myData))
+                            {
+                                var config = Path.Combine(accountDir, "config");
+                                if (Directory.Exists(config))
+                                {
+                                    var name = Path.GetFileName(accountDir);
+                                    AddPluginTree(config, $"plugin/my#data/{name}/config/", ConfigModule.MingYiPlugin);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            _repository.AddLog("Warn", "茗伊插件配置：interface/my#data 不存在，已跳过。");
+                        }
+                    }
                 }
             }
 
@@ -382,6 +685,13 @@ public sealed class BackupService
         foreach (var file in Directory.EnumerateFiles(sourcePath, "*.*", SearchOption.AllDirectories))
         {
             var relativePath = Path.GetRelativePath(sourcePath, file);
+            if (ConfigClassifier.IsRestoreDebris(relativePath))
+            {
+                // 恢复残留（.bak/.tmp 副本）不进备份包——它们是宏/dump 的完整副本，
+                // 混进低风险分类会让"不勾宏也覆盖宏"这类事故复发。
+                continue;
+            }
+
             var module = _classifier.Classify(relativePath);
             if (module == ConfigModule.Macros
                 && Path.GetFileName(relativePath).Equals("custom.dat", StringComparison.OrdinalIgnoreCase)
@@ -410,7 +720,8 @@ public sealed class BackupService
         var directory = Path.GetDirectoryName(destination) ?? throw new InvalidOperationException($"目标路径无效：{destination}");
         Directory.CreateDirectory(directory);
         var tempPath = Path.Combine(directory, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
-        var backupPath = Path.Combine(directory, $"{Path.GetFileName(destination)}.{DateTime.Now:yyyyMMddHHmmssfff}.bak");
+        // 单个滚动 bak（覆盖旧的），不再按时间戳无限堆积——真正的历史保障靠覆盖前的自动快照 zip。
+        var backupPath = Path.Combine(directory, $"{Path.GetFileName(destination)}.pre-restore.bak");
 
         try
         {

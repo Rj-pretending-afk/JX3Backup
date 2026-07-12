@@ -8,16 +8,6 @@ namespace JX3ConfigSwitcher;
 
 public static class BackupWindowFactory
 {
-    public static MainWindow CreateWindow(string? baseDirectory = null, IBackupProfileHostApi? profileHostApi = null)
-    {
-        var viewModel = BuildViewModel(baseDirectory, profileHostApi);
-        return new MainWindow(viewModel)
-        {
-            Width = viewModel.WindowWidth,
-            Height = viewModel.WindowHeight
-        };
-    }
-
     public static UserControl CreateView(string? baseDirectory = null, IBackupProfileHostApi? hostApi = null)
     {
         var viewModel = BuildViewModel(baseDirectory, hostApi);
@@ -49,26 +39,13 @@ public static class BackupWindowFactory
         var syncService = new SyncService(repository);
         var screenshotManager = new ScreenshotManagerViewModel(settings);
         var macroPresetManager = new MacroPresetManagerViewModel(
-            new MacroPresetStore(paths),
+            new MacroBankStore(paths, new MacroPresetStore(paths), gameMacroService),
             gameMacroService,
-            skillPlacementService,
+            repository,
             backupService,
-            processGuard,
-            repository);
+            processGuard);
         var viewModel = new MainViewModel(paths, settings, repository, scanner, classifier, backupService, syncService, screenshotManager, macroPresetManager, profileHostApi);
         viewModel.Initialize();
         return viewModel;
-    }
-
-    public static MainWindow ShowWindow(Window? owner = null, string? baseDirectory = null, IBackupProfileHostApi? profileHostApi = null)
-    {
-        var window = CreateWindow(baseDirectory, profileHostApi);
-        if (owner is not null)
-        {
-            window.Owner = owner;
-        }
-
-        window.Show();
-        return window;
     }
 }

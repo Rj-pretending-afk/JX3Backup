@@ -14,7 +14,38 @@ public interface IBackupProfileHostApi
     IReadOnlySet<string> GetOwnedCharacterKeys(string profileName);
 
     IReadOnlyList<string> GetHostProfileNames();
+
+    void UpsertScannedCharacters(IReadOnlyList<CharacterConfig> characters);
+
+    IReadOnlySet<string> GetArchivedCharacterKeys();
+
+    IReadOnlyList<BackupHostAccountRecord> GetHostAccounts(bool includeArchived);
+
+    IReadOnlyList<BackupHostRoleRecord> GetHostRoles(bool includeArchived);
+
+    void AssignAccountToProfile(string account, string? profileName);
+
+    void SetRoleArchived(string characterKey, bool isArchived);
+
+    void DeleteRole(string characterKey);
 }
+
+public sealed record BackupHostAccountRecord(
+    string Account,
+    string? ProfileName,
+    int RoleCount,
+    int ArchivedCount);
+
+public sealed record BackupHostRoleRecord(
+    string CharacterKey,
+    string Account,
+    string Server,
+    string CharacterName,
+    string? Sect,
+    string? Kungfu,
+    int? EquipmentScore,
+    string? ProfileName,
+    bool IsArchived);
 
 public sealed class DialogBackupProfileHostApi : IBackupProfileHostApi
 {
@@ -35,5 +66,36 @@ public sealed class DialogBackupProfileHostApi : IBackupProfileHostApi
     public IReadOnlyList<string> GetHostProfileNames()
     {
         return Array.Empty<string>();
+    }
+
+    public void UpsertScannedCharacters(IReadOnlyList<CharacterConfig> characters)
+    {
+    }
+
+    public IReadOnlySet<string> GetArchivedCharacterKeys()
+    {
+        return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public IReadOnlyList<BackupHostAccountRecord> GetHostAccounts(bool includeArchived)
+    {
+        return Array.Empty<BackupHostAccountRecord>();
+    }
+
+    public IReadOnlyList<BackupHostRoleRecord> GetHostRoles(bool includeArchived)
+    {
+        return Array.Empty<BackupHostRoleRecord>();
+    }
+
+    public void AssignAccountToProfile(string account, string? profileName)
+    {
+    }
+
+    public void SetRoleArchived(string characterKey, bool isArchived)
+    {
+    }
+
+    public void DeleteRole(string characterKey)
+    {
     }
 }

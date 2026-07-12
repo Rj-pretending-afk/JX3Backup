@@ -41,7 +41,7 @@ public sealed class DatabaseService
             CREATE TABLE IF NOT EXISTS save_slots (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 profile_id INTEGER NOT NULL,
-                slot_number INTEGER NOT NULL CHECK(slot_number BETWEEN 1 AND 99),
+                slot_number INTEGER NOT NULL CHECK(slot_number BETWEEN 1 AND 999),
                 name TEXT NOT NULL,
                 kind TEXT NOT NULL,
                 character_key TEXT NULL,
@@ -75,6 +75,7 @@ public sealed class DatabaseService
             );
             ");
 
+        EnsureSaveSlotsRange(connection);
         EnsureColumn(connection, "save_slots", "sect_color", "TEXT NULL");
         EnsureColumn(connection, "save_slots", "is_favorite", "INTEGER NOT NULL DEFAULT 0");
 
@@ -83,6 +84,46 @@ public sealed class DatabaseService
             SELECT '默认用户', $now
             WHERE NOT EXISTS (SELECT 1 FROM profiles);
             ", ("$now", DateTime.UtcNow.ToString("O")));
+    }
+
+    private static void EnsureSaveSlotsRange(SqliteConnection connection)
+    {
+        using var schemaCommand = connection.CreateCommand();
+        schemaCommand.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'save_slots';";
+        var schema = schemaCommand.ExecuteScalar() as string ?? string.Empty;
+        if (!schema.Contains("BETWEEN 1 AND 99", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Execute(connection, @"
+            PRAGMA foreign_keys = OFF;
+
+            ALTER TABLE save_slots RENAME TO save_slots_old;
+
+            CREATE TABLE save_slots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                profile_id INTEGER NOT NULL,
+                slot_number INTEGER NOT NULL CHECK(slot_number BETWEEN 1 AND 999),
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                character_key TEXT NULL,
+                sect_tag TEXT NULL,
+                sect_color TEXT NULL,
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                UNIQUE(profile_id, slot_number),
+                FOREIGN KEY(profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+            );
+
+            INSERT INTO save_slots(id, profile_id, slot_number, name, kind, character_key, sect_tag, sect_color, is_favorite, updated_at)
+            SELECT id, profile_id, slot_number, name, kind, character_key, sect_tag, sect_color, is_favorite, updated_at
+            FROM save_slots_old;
+
+            DROP TABLE save_slots_old;
+
+            PRAGMA foreign_keys = ON;
+            ");
     }
 
     private static void Execute(SqliteConnection connection, string sql, params (string Name, object? Value)[] parameters)

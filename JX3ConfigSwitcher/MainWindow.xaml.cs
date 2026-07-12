@@ -1,23 +1,151 @@
+using System;
+using System.ComponentModel;
+using System.Linq;
 using System.Windows;
-using JX3ConfigSwitcher.ViewModels;
+using System.Windows.Controls;
+using JX3ConfigSwitcher.Ledger;
+using JX3ConfigSwitcher.Profiles;
+using JX3ConfigSwitcher.Theme;
+using JX3ConfigSwitcher.Views;
+using MaterialDesignThemes.Wpf;
+using MessageBox = JX3ConfigSwitcher.Views.AppDialog;
 
 namespace JX3ConfigSwitcher;
 
+/// <summary>
+/// 剑3备份器主壳：账本(首页，默认 Boss CD) / 备份 / 宏库 / 截图管理 四个模块共用顶栏选的 Profile。
+/// 账本走 ShellProfileStore；备份器(MainViewModel)通过 ShellBackupProfileApi 跟随同一套 Profile。
+/// </summary>
 public partial class MainWindow : Window
 {
-    public MainWindow(MainViewModel viewModel)
+    private readonly ShellProfileStore _profileStore = new();
+    private readonly ShellPrefs _shellPrefs = new();
+    private readonly BackupView? _backupView;
+    private readonly ViewModels.MainViewModel? _backupViewModel;
+    private readonly LedgerViewModel? _ledgerViewModel;
+    private bool _isLoadingProfile;
+
+    public MainWindow()
     {
         InitializeComponent();
-        DataContext = viewModel;
-    }
 
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
-    {
-        if (DataContext is MainViewModel viewModel)
+        // 备份器视图 + VM，接到壳的 ShellProfileStore（账本/备份共用一套 profile）。
+        _backupView = BackupWindowFactory.CreateView(hostApi: new ShellBackupProfileApi(_profileStore)) as BackupView;
+        _backupViewModel = _backupView?.DataContext as ViewModels.MainViewModel;
+        BackupHost.Content = _backupView;
+
+        _ledgerViewModel = new LedgerViewModel(_profileStore, new LedgerRepository(), _backupViewModel);
+        LedgerHost.Content = new LedgerView { DataContext = _ledgerViewModel };
+
+        if (_backupViewModel is not null)
         {
-            viewModel.SaveAndDispose(Width, Height);
+            MacroHost.Content = new MacroPresetManagerView { DataContext = _backupViewModel.MacroPresetManager };
+            ScreenshotHost.Content = new ScreenshotManagerView { DataContext = _backupViewModel.ScreenshotManager };
         }
 
+        ReloadShellProfiles();
+    }
+
+    private void ShellProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingProfile || ShellProfileCombo.SelectedItem is not ShellProfileRecord profile)
+        {
+            return;
+        }
+
+        _shellPrefs.LastProfileName = profile.Name;
+        SyncProfile(profile);
+    }
+
+    private void CreateShellProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var name = InputDialog.Ask("新建 Profile", "输入用户名称。角色可以在账本页分配给任意 profile。", "");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var profile = _profileStore.GetProfiles()
+                .FirstOrDefault(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? _profileStore.CreateProfile(name);
+        ReloadShellProfiles(profile.Id);
+    }
+
+    private void DeleteShellProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (ShellProfileCombo.SelectedItem is not ShellProfileRecord profile)
+        {
+            return;
+        }
+
+        if (_profileStore.GetProfiles().Count <= 1)
+        {
+            MessageBox.Show("至少保留一个 Profile。", "无法删除", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            $"确认删除 Profile「{profile.Name}」？\n\n角色数据不会删除，会回到未认领状态；账本历史会保留。",
+            "确认删除 Profile", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _profileStore.DeleteProfile(profile.Id);
+        ReloadShellProfiles();
+    }
+
+    private void ReloadShellProfiles(long? selectedProfileId = null)
+    {
+        _isLoadingProfile = true;
+        var profiles = _profileStore.GetProfiles();
+        ShellProfileCombo.ItemsSource = profiles;
+        var selected = selectedProfileId is null
+            ? profiles.FirstOrDefault(item => string.Equals(item.Name, _shellPrefs.LastProfileName, StringComparison.OrdinalIgnoreCase))
+              ?? profiles.FirstOrDefault()
+            : profiles.FirstOrDefault(item => item.Id == selectedProfileId.Value) ?? profiles.FirstOrDefault();
+        ShellProfileCombo.SelectedItem = selected;
+        _shellPrefs.LastProfileName = selected?.Name;
+        _isLoadingProfile = false;
+        SyncProfile(selected);
+    }
+
+    /// <summary>账本按 Id、备份器按 Name 跟随当前 Profile，并把门派色应用到备份视图与 MaterialDesign 主色。</summary>
+    private void SyncProfile(ShellProfileRecord? selected)
+    {
+        _ledgerViewModel?.ReloadProfiles(selected?.Id);
+        _backupViewModel?.ReloadProfilesFromHost(selected?.Name);
+
+        var menpai = selected is null
+            ? MenpaiPalette.All[0]
+            : MenpaiPalette.Resolve(selected.SectName)
+              ?? MenpaiPalette.All.FirstOrDefault(item => string.Equals(item.Hex, selected.AccentHex, StringComparison.OrdinalIgnoreCase))
+              ?? MenpaiPalette.All[0];
+        ApplyProfileTheme(menpai);
+    }
+
+    private void ApplyProfileTheme(Menpai menpai)
+    {
+        var accent = AccentTheme.ResolveUiAccent(menpai.Name);
+        try
+        {
+            var helper = new PaletteHelper();
+            var theme = helper.GetTheme();
+            theme.SetPrimaryColor(accent);
+            helper.SetTheme(theme);
+        }
+        catch
+        {
+            // MaterialDesign 主色设置失败不影响功能，忽略。
+        }
+
+        _backupView?.ApplyAccent(accent);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _backupViewModel?.SaveAndDispose(Width, Height);
         base.OnClosing(e);
     }
 }

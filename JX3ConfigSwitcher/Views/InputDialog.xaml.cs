@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 
 namespace JX3ConfigSwitcher.Views;
 
@@ -8,10 +9,11 @@ public partial class InputDialog : Window
     {
         InitializeComponent();
         Title = title;
+        TitleText.Text = title;
         PromptText.Text = prompt;
         ValueBox.Text = defaultValue;
         ValueBox.SelectAll();
-        ValueBox.Focus();
+        Loaded += (_, _) => ValueBox.Focus();
     }
 
     public string Value => ValueBox.Text;
@@ -33,5 +35,22 @@ public partial class InputDialog : Window
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         DialogResult = false;
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        DragMove();
+    }
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            DialogResult = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            DialogResult = false;
+        }
     }
 }

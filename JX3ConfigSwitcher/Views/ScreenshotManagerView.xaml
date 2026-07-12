@@ -5,11 +5,105 @@
              Focusable="True"
              PreviewKeyDown="View_PreviewKeyDown">
     <UserControl.Resources>
-        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#FFFFFF" BlurRadius="2.2" ShadowDepth="0" Opacity="0.30"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ToolButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="MinWidth" Value="42"/>
             <Setter Property="MinHeight" Value="34"/>
-            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Padding" Value="14,10"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="11">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource InputHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DangerToolButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+            <Setter Property="Foreground" Value="#D45B57"/>
+            <Setter Property="Background" Value="#24D45B57"/>
+            <Setter Property="BorderBrush" Value="#4DD45B57"/>
+        </Style>
+
+        <Style x:Key="CircleNavButton" TargetType="Button">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="#66000000" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="21">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ShotListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <!-- 选中/悬停用半透明叠底表达，不再画强调色边框（用户要求：去掉这圈紫框，
+                         方框全淡化，靠颜色+透明度分区）。 -->
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Root" Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#12FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -20,40 +114,41 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
+        <!-- 顶部工具/目录区：淡化边框，改半透明叠底 + 圆角分区 -->
         <Border Background="{DynamicResource PanelBrush}"
-                BorderBrush="{DynamicResource LineBrush}"
-                BorderThickness="1"
-                Padding="10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <WrapPanel VerticalAlignment="Center">
-                    <Button Content="选择目录" Command="{Binding ChooseFolderCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="自动识别" Command="{Binding AutoFindCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="刷新" Command="{Binding RefreshCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="资源管理器" Command="{Binding RevealSelectedCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="复制" Command="{Binding CopySelectedCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Style="{StaticResource ToolButton}"/>
-                    <Separator Width="8" Opacity="0"/>
-                    <Button Content="上一张" Command="{Binding PreviousCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="下一张" Command="{Binding NextCommand}" Style="{StaticResource ToolButton}"/>
-                    <Button Content="裁剪" Click="StartCrop_Click" Style="{StaticResource ToolButton}"/>
-                    <Button Content="全屏" Click="Fullscreen_Click" Style="{StaticResource ToolButton}"/>
-                    <Button x:Name="SlideshowButton" Content="幻灯片" Click="Slideshow_Click" Style="{StaticResource ToolButton}"/>
-                    <Button Content="全屏幻灯片" Click="FullscreenSlideshow_Click" Style="{StaticResource ToolButton}"/>
-                </WrapPanel>
+                CornerRadius="16"
+                Padding="14">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="截图管理" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock Text="浏览与管理剑网3游戏内截图（F键截图目录）。按修改时间倒序排列。"
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox Content="随保存档备份最新"
+                                  IsChecked="{Binding IncludeInBackups}"
+                                  VerticalAlignment="Center"
+                                  Margin="10,0,6,0"/>
+                        <TextBox Width="52" Text="{Binding BackupCount, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="张" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Grid>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox Content="随保存档备份最新"
-                              IsChecked="{Binding IncludeInBackups}"
-                              VerticalAlignment="Center"
-                              Margin="10,0,6,0"/>
-                    <TextBox Width="52" Text="{Binding BackupCount, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="张" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                </StackPanel>
-            </Grid>
+                <Grid>
+                    <WrapPanel VerticalAlignment="Center">
+                        <Button Content="选择目录" Command="{Binding ChooseFolderCommand}" Style="{StaticResource ToolButton}"/>
+                        <Button Content="自动识别" Command="{Binding AutoFindCommand}" Style="{StaticResource ToolButton}"/>
+                        <Button Content="刷新" Command="{Binding RefreshCommand}" Style="{StaticResource ToolButton}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ScreenshotDirectory}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" FontFamily="Consolas" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
+                </Grid>
+            </StackPanel>
         </Border>
 
         <Grid Grid.Row="1" Margin="0,10,0,10">
@@ -62,37 +157,37 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
+            <!-- 左侧缩略图列表分区：叠底比预览区稍亮一档，靠明度差分区，不用边框 -->
             <Border Background="{DynamicResource PanelBrush}"
-                    BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1"
-                    Padding="8"
-                    Margin="0,0,10,0">
+                    CornerRadius="16"
+                    Padding="12"
+                    Margin="0,10,10,0">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                         <TextBlock Text="截图" Style="{DynamicResource SectionTitle}"/>
-                        <TextBlock Text="{Binding ScreenshotDirectory}"
-                                   Foreground="{DynamicResource MutedBrush}"
-                                   FontSize="11"
-                                   TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                        <TextBlock Text="{Binding Screenshots.Count, StringFormat=已读取 {0} 张截图}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                    </Grid>
                     <ListBox ItemsSource="{Binding Screenshots}"
                              SelectedItem="{Binding SelectedScreenshot}"
+                             ItemContainerStyle="{StaticResource ShotListItem}"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Height="74">
+                                <Grid Height="66">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="88"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Border Background="{DynamicResource InputBrush}"
-                                            BorderBrush="{DynamicResource LineBrush}"
-                                            BorderThickness="1">
+                                            CornerRadius="8"
+                                            ClipToBounds="True">
                                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
                                     </Border>
-                                    <StackPanel Grid.Column="1" Margin="9,2,0,0">
+                                    <StackPanel Grid.Column="1" Margin="9,2,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding ModifiedAt, StringFormat=MM-dd HH:mm}" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                                        <TextBlock Text="{Binding ModifiedAt, StringFormat=MM-dd HH:mm}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"/>
                                         <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource SubtleBrush}" FontSize="10"/>
                                     </StackPanel>
                                 </Grid>
@@ -102,10 +197,12 @@
                 </DockPanel>
             </Border>
 
+            <!-- 右侧大预览分区：叠底最深一档（比缩略图列表暗），跟左侧靠明度差分开，圆角、无边框 -->
             <Border Grid.Column="1"
-                    Background="#CC242424"
-                    BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1">
+                    Background="{DynamicResource InputBrush}"
+                    CornerRadius="18"
+                    Margin="0,10,0,0"
+                    ClipToBounds="True">
                 <Grid x:Name="PreviewViewport" ClipToBounds="True" PreviewMouseWheel="PreviewViewport_MouseWheel">
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                         <Grid x:Name="PreviewSurface">
@@ -136,15 +233,37 @@
                         </Grid>
                     </ScrollViewer>
 
+                    <!-- 悬浮信息角标：左上文件名 · 左下时间/大小 · 右上 n/N -->
+                    <TextBlock Text="{Binding SelectedScreenshot.FileName}" Panel.ZIndex="5"
+                               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,10,0,0"
+                               Foreground="White" FontWeight="Bold" FontSize="13"/>
+                    <StackPanel Orientation="Horizontal" Panel.ZIndex="5" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,0,0,10">
+                        <TextBlock Text="{Binding SelectedScreenshot.ModifiedAt, StringFormat=MM-dd HH:mm}" Foreground="#CCCCCC" FontSize="11.5"/>
+                        <TextBlock Text=" · " Foreground="#CCCCCC" FontSize="11.5"/>
+                        <TextBlock Text="{Binding SelectedScreenshot.SizeText}" Foreground="#CCCCCC" FontSize="11.5"/>
+                    </StackPanel>
+                    <Border Panel.ZIndex="5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                            Background="#992A2A2A" CornerRadius="10" Padding="8,3">
+                        <TextBlock Text="{Binding PositionText}" Foreground="White" FontSize="11.5" FontWeight="SemiBold"/>
+                    </Border>
+
+                    <!-- 悬浮圆形翻页按钮 -->
+                    <Button Content="&lt;" Style="{StaticResource CircleNavButton}" Command="{Binding PreviousCommand}"
+                            Panel.ZIndex="5" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    <Button Content="&gt;" Style="{StaticResource CircleNavButton}" Command="{Binding NextCommand}"
+                            Panel.ZIndex="5" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"/>
+
                     <Border x:Name="ZoomToolbar"
                             Panel.ZIndex="10"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Bottom"
                             Margin="0,0,0,18"
-                            Background="#B82A2A2A"
-                            BorderBrush="#806F6F6F"
-                            BorderThickness="1"
-                            Padding="6,4">
+                            Background="#E6201F1E"
+                            CornerRadius="14"
+                            Padding="8,6">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.5"/>
+                        </Border.Effect>
                         <StackPanel Orientation="Horizontal">
                             <Button Content="-"
                                     Command="{Binding ZoomOutCommand}"
@@ -164,6 +283,15 @@
                                     Command="{Binding FitCommand}"
                                     Style="{StaticResource ToolButton}"
                                     ToolTip="适应窗口"/>
+                            <Separator Width="10" Opacity="0"/>
+                            <Button Content="裁剪" Click="StartCrop_Click" Style="{StaticResource ToolButton}" ToolTip="框选存副本"/>
+                            <Button Content="全屏" Click="Fullscreen_Click" Style="{StaticResource ToolButton}"/>
+                            <Button x:Name="SlideshowButton" Content="幻灯片" Click="Slideshow_Click" Style="{StaticResource ToolButton}"/>
+                            <Button Content="全屏幻灯片" Click="FullscreenSlideshow_Click" Style="{StaticResource ToolButton}"/>
+                            <Separator Width="10" Opacity="0"/>
+                            <Button Content="在文件夹中显示" Command="{Binding RevealSelectedCommand}" Style="{StaticResource ToolButton}"/>
+                            <Button Content="复制" Command="{Binding CopySelectedCommand}" Style="{StaticResource ToolButton}"/>
+                            <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Style="{StaticResource DangerToolButton}"/>
                         </StackPanel>
                     </Border>
 
@@ -173,10 +301,12 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Bottom"
                             Margin="0,0,0,18"
-                            Background="{DynamicResource PanelAltBrush}"
-                            BorderBrush="{DynamicResource AccentBrush}"
-                            BorderThickness="1"
-                            Padding="10">
+                            Background="#E6201F1E"
+                            CornerRadius="14"
+                            Padding="12,8">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.5"/>
+                        </Border.Effect>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="拖动选择裁剪区域" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             <Button Content="保存副本" Click="SaveCrop_Click" Style="{StaticResource ToolButton}"/>
@@ -187,11 +317,12 @@
             </Border>
         </Grid>
 
+        <!-- 底部状态条：淡化边框，半透明叠底 + 圆角 -->
         <Border Grid.Row="2"
                 Background="{DynamicResource PanelBrush}"
-                BorderBrush="{DynamicResource LineBrush}"
-                BorderThickness="1"
-                Padding="10,6">
+                CornerRadius="12"
+                Margin="0,10,0,0"
+                Padding="12,7">
             <Grid>
                 <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}"/>
                 <TextBlock Text="{Binding PositionText}" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>

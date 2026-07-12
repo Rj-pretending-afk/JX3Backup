@@ -1,49 +1,82 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JX3ConfigSwitcher.Models;
 using JX3ConfigSwitcher.Services;
 using System.Windows;
+using MessageBox = JX3ConfigSwitcher.Views.AppDialog;
 
 namespace JX3ConfigSwitcher.ViewModels;
 
+public enum MacroPresetBrowserMode
+{
+    Sect,
+    Account
+}
+
+/// <summary>左侧筛选状态：全部 / 通用宏库 / 某个门派。门派卡是筛选，不是文件夹。</summary>
+public enum MacroBankFilterKind
+{
+    All,
+    General,
+    Sect
+}
+
+/// <summary>
+/// 宏库（宏 Bank）：一个大库存，跟备份包里的"存档宏"不是一个东西。
+/// 左边门派卡 + 通用宏库做筛选，标签做另一维度的可叠加筛选；右边是库里的宏（扁平列表，可 ctrl/shift
+/// 多选批量操作），双击进编辑器；导入 = 从任意角色的 custom.dat 解出宏、按角色门派自动归类入库。
+/// 编辑器保存写回宏库，不再有"预设 apply"。
+/// </summary>
 public sealed partial class MacroPresetManagerViewModel : ObservableObject
 {
     private const string MacroManualPath = @"C:\Users\R\Downloads\剑三宏命令完整参考手册.pdf";
-    private readonly MacroPresetStore _store;
+    private static readonly string[] TagPalette =
+    {
+        "#CC785C", "#7FB685", "#6E9ECC", "#D9B25C", "#B57EDC", "#4FC2D6", "#D45B57", "#9B9B96"
+    };
+
+    private readonly MacroBankStore _bankStore;
     private readonly GameMacroService _macroService;
-    private readonly SkillPlacementService _skillPlacementService;
+    private readonly ProfileRepository _repository;
     private readonly BackupService _backupService;
     private readonly GameProcessGuard _processGuard;
-    private readonly ProfileRepository _repository;
     private ProfileRecord? _profile;
+    private MacroBankDocument _document = MacroBankDocument.Empty();
+    private IReadOnlyList<MacroBankItemViewModel> _selectedBankItems = Array.Empty<MacroBankItemViewModel>();
 
     public MacroPresetManagerViewModel(
-        MacroPresetStore store,
+        MacroBankStore bankStore,
         GameMacroService macroService,
-        SkillPlacementService skillPlacementService,
+        ProfileRepository repository,
         BackupService backupService,
-        GameProcessGuard processGuard,
-        ProfileRepository repository)
+        GameProcessGuard processGuard)
     {
-        _store = store;
+        _bankStore = bankStore;
         _macroService = macroService;
-        _skillPlacementService = skillPlacementService;
+        _repository = repository;
         _backupService = backupService;
         _processGuard = processGuard;
-        _repository = repository;
-        SelectedSectOption = SectCatalog.Default;
     }
 
+    /// <summary>请求切到编辑器 tab（双击宏 / 新建宏时由视图订阅处理）。</summary>
+    public event Action? EditRequested;
+
     public ObservableCollection<CharacterConfig> Characters { get; } = new();
-    public ObservableCollection<MacroPresetRecord> Presets { get; } = new();
-    public ObservableCollection<MacroEditorEntryViewModel> MacroEntries { get; } = new();
-    public IReadOnlyList<SectOption> SectOptions => SectCatalog.All;
+    public ObservableCollection<SectDashboardCardViewModel> BankSectCards { get; } = new();
+    public ObservableCollection<MacroBankItemViewModel> FilteredBankItems { get; } = new();
+    public ObservableCollection<TagChoiceViewModel> TagFilterChoices { get; } = new();
+    public ObservableCollection<SectDashboardCardViewModel> MacroSectCards { get; } = new();
+    public ObservableCollection<AccountDashboardCardViewModel> MacroAccountCards { get; } = new();
+    public ObservableCollection<CharacterDashboardCardViewModel> MacroCharacterCards { get; } = new();
+
     public IReadOnlyList<MacroRuleSection> MacroRules { get; } = new[]
     {
         new MacroRuleSection("基础格式", "格式为 /动作指令 [条件] 参数。多个条件可用 | 或 & 连接，| 表示或者，& 表示并且；两者本身没有优先级，按从右到左判定。2026-04-23 后中括号可省略。", "/cast [条件1&条件2|条件3] 技能名"),
@@ -58,192 +91,421 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         new MacroRuleSection("充能与 CD", "skill_energy 判断充能技能当前层数，max 表示最大能量数；skill_notin_cd 判断技能是否不在调息中。", "/cast [skill_energy:盾飞>=2] 盾飞\n/cast [skill_notin_cd:战八方] 撼如雷"),
         new MacroRuleSection("目标 Buff", "tbuff、tnobuff、tbufftime 对目标生效，但只能判断自己加到目标上的增益或减益。", "/cast [tbuff:流血] 龙牙\n/cast [tnobuff:流血] 龙吟\n/cast [tbufftime:流血<2] 龙吟"),
         new MacroRuleSection("目标与环境", "npclevel 可判断目标 NPC 强度等级，6 为 boss；nearby_enemy 判断自身 3 尺内敌人数量；yaoxing 判断药性点数。", "/cast [npclevel=6] 闹须弥\n/cast [nearby_enemy>2] 风来吴山\n/cast [yaoxing<-2] 川乌射罔"),
-        new MacroRuleSection("本工具边界", "宏编辑器只修改已保存预设里的 g_Macro；应用到角色时才写 custom.dat，并且写入前会自动创建完整快照。动作栏仍由 ActionBar 预设单独处理。", "先保存预设，再应用到目标角色。")
+        new MacroRuleSection("本工具边界", "宏库是本地库存：导入/手写/编辑都只动库文件，不碰游戏。要把宏用到角色上，用右键复制宏文本后进游戏粘贴，或用备份器的覆盖流程。", "右键宏 → 复制宏文本")
     };
 
-    [ObservableProperty]
-    private CharacterConfig? sourceCharacter;
+    // ===== 左侧筛选（门派 + 标签叠加，AND 关系） =====
 
     [ObservableProperty]
-    private CharacterConfig? targetCharacter;
+    private MacroBankFilterKind filterKind = MacroBankFilterKind.All;
 
     [ObservableProperty]
-    private MacroPresetRecord? selectedPreset;
+    private SectDashboardCardViewModel? selectedBankSectCard;
+
+    public int TotalMacroCount => _document.Items.Count;
+    public int GeneralMacroCount => _document.Items.Count(item => string.IsNullOrWhiteSpace(item.SectTag));
+
+    // ===== 右侧：库 / 导入 切换 =====
 
     [ObservableProperty]
-    private MacroEditorEntryViewModel? selectedMacroEntry;
+    private bool isImportMode;
+
+    public Visibility BankListVisibility => IsImportMode ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ImportVisibility => IsImportMode ? Visibility.Visible : Visibility.Collapsed;
+
+    // ===== 导入浏览（账号/门派视角 + 角色卡） =====
 
     [ObservableProperty]
-    private SectOption? selectedSectOption;
+    private MacroPresetBrowserMode browserMode = MacroPresetBrowserMode.Sect;
 
     [ObservableProperty]
-    private string presetName = string.Empty;
+    private SectDashboardCardViewModel? selectedMacroSectCard;
 
     [ObservableProperty]
-    private bool includeMacros = true;
+    private AccountDashboardCardViewModel? selectedMacroAccountCard;
 
     [ObservableProperty]
-    private bool canIncludeMacros;
+    private CharacterDashboardCardViewModel? selectedMacroSourceCard;
+
+    public Visibility MacroSectCardsVisibility => BrowserMode == MacroPresetBrowserMode.Sect ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MacroAccountCardsVisibility => BrowserMode == MacroPresetBrowserMode.Account ? Visibility.Visible : Visibility.Collapsed;
+
+    // ===== 编辑器 =====
 
     [ObservableProperty]
-    private bool includeActionButtons = true;
+    private MacroBankItemViewModel? selectedBankItem;
 
     [ObservableProperty]
-    private bool canIncludeActionButtons;
+    private MacroEditorEntryViewModel? editorEntry;
+
+    public ObservableCollection<SectChoiceViewModel> EditorSectChoices { get; } = new();
+
+    /// <summary>编辑器里的标签勾选面板：全部标签都在这，勾上表示"这条宏挂这个标签"，可以多选。</summary>
+    public ObservableCollection<TagChoiceViewModel> EditorTagChoices { get; } = new();
 
     [ObservableProperty]
-    private string actionButtonAvailabilityText = "选择来源角色后检测 ActionBar。";
+    private SectChoiceViewModel? selectedEditorSect;
+
+    private Guid? _editingItemId;
 
     [ObservableProperty]
-    private string sourceBackupCapabilityText = "选择来源角色后检测本地可备份项目。";
+    private string macroEditorStatus = "在宏库里双击一个宏开始编辑，或点 + 新建。";
 
     [ObservableProperty]
-    private string statusMessage = "选择来源角色创建门派宏/动作栏预设。";
-
-    [ObservableProperty]
-    private string macroEditorStatus = "选择一个包含宏的预设后可编辑。";
+    private string statusMessage = "宏库：左边选门派/标签筛选，右边管理宏（可 Ctrl/Shift 多选）；导入可从任意角色抓宏入库。";
 
     public void SetContext(ProfileRecord? profile, IEnumerable<CharacterConfig> characters)
     {
-        var profileChanged = _profile?.Id != profile?.Id;
-        var sourceKey = SourceCharacter?.Key;
-        var targetKey = TargetCharacter?.Key;
         _profile = profile;
-        if (profileChanged)
-        {
-            PresetName = string.Empty;
-        }
         Characters.Clear();
         foreach (var character in characters)
         {
             Characters.Add(character);
         }
 
-        SourceCharacter = Characters.FirstOrDefault(character => character.Key == sourceKey) ?? Characters.FirstOrDefault();
-        TargetCharacter = Characters.FirstOrDefault(character => character.Key == targetKey)
-            ?? Characters.FirstOrDefault(character => character.Key != SourceCharacter?.Key)
-            ?? Characters.FirstOrDefault();
-        ReloadPresets();
+        _document = profile is null ? MacroBankDocument.Empty() : _bankStore.Load(profile.Id);
+        BuildEditorChoices();
+        RebuildBankView();
+        RebuildBrowserCards();
     }
 
-    partial void OnSourceCharacterChanged(CharacterConfig? value)
+    /// <summary>由视图的 ListBox.SelectionChanged 调用，同步当前 Ctrl/Shift 多选到的宏卡集合，
+    /// 供右键菜单判断"批量操作"还是"单条操作"。</summary>
+    public void SetSelectedBankItems(IReadOnlyList<MacroBankItemViewModel> items)
     {
-        if (value is null)
-        {
-            return;
-        }
-
-        SelectedSectOption = SectCatalog.Find(value.SectTag)
-            ?? SectCatalog.Find(value.Kungfu)
-            ?? SectCatalog.Find(value.Sect)
-            ?? SectCatalog.Default;
-        if (string.IsNullOrWhiteSpace(PresetName))
-        {
-            PresetName = string.IsNullOrWhiteSpace(value.SectTag) ? value.CharacterName : value.SectTag;
-        }
-
-        CanIncludeMacros = _macroService.CanExtractFromCharacter(value.CharacterPath);
-        CanIncludeActionButtons = _skillPlacementService.CanExtractFromCharacter(value.CharacterPath);
-        SourceBackupCapabilityText = BuildCapabilityText(CanIncludeMacros, CanIncludeActionButtons);
-        ActionButtonAvailabilityText = CanIncludeActionButtons
-            ? "技能/动作栏：已检测到 ActionBar，可单独保存摆放。"
-            : "技能/动作栏：不可单独备份。通常是开启了服务器同步或该角色还没生成本地技能栏配置；请在游戏里关闭服务器同步后重新登录/调整一次技能栏。";
-        if (!CanIncludeMacros)
-        {
-            IncludeMacros = false;
-        }
-        if (!CanIncludeActionButtons)
-        {
-            IncludeActionButtons = false;
-        }
+        _selectedBankItems = items;
     }
 
-    partial void OnSelectedPresetChanged(MacroPresetRecord? value)
+    public IReadOnlyList<MacroBankItemViewModel> CurrentSelectedBankItems => _selectedBankItems;
+
+    // ===== 筛选/视图重建 =====
+
+    partial void OnFilterKindChanged(MacroBankFilterKind value)
     {
-        if (value is null)
+        if (value != MacroBankFilterKind.Sect)
         {
-            MacroEntries.Clear();
-            SelectedMacroEntry = null;
-            MacroEditorStatus = "选择一个包含宏的预设后可编辑。";
-            return;
+            SelectedBankSectCard = null;
         }
 
-        var matchingTarget = Characters.FirstOrDefault(character =>
-            !string.Equals(character.Key, value.SourceCharacterKey, StringComparison.OrdinalIgnoreCase)
-            && SectMatches(value.SectTag, character.SectTag));
-        TargetCharacter = matchingTarget ?? TargetCharacter;
-        LoadMacroEditor(value);
+        RebuildFilteredItems();
+    }
+
+    partial void OnSelectedBankSectCardChanged(SectDashboardCardViewModel? value)
+    {
+        if (value is not null && FilterKind != MacroBankFilterKind.Sect)
+        {
+            FilterKind = MacroBankFilterKind.Sect;
+        }
+
+        RebuildFilteredItems();
     }
 
     [RelayCommand]
-    private void SavePreset()
+    private void ShowAllMacros() => FilterKind = MacroBankFilterKind.All;
+
+    [RelayCommand]
+    private void ShowGeneralMacros() => FilterKind = MacroBankFilterKind.General;
+
+    private void RebuildBankView()
     {
-        if (_profile is null || SourceCharacter is null)
+        var selectedSect = SelectedBankSectCard?.Name;
+        BankSectCards.Clear();
+        foreach (var sectName in SectCatalog.DisplaySectOrder)
         {
-            MessageBox.Show("请先选择 profile 和来源角色。", "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+            var family = SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == sectName);
+            if (family is null)
+            {
+                continue;
+            }
+
+            var card = new SectDashboardCardViewModel(family);
+            card.Refresh(
+                Characters.Count(character => CharacterBelongsToFamily(character, family)),
+                _document.Items.Count(item => SectMatches(item.SectTag, family.Name)));
+            BankSectCards.Add(card);
+        }
+
+        if (selectedSect is not null)
+        {
+            SelectedBankSectCard = BankSectCards.FirstOrDefault(card => string.Equals(card.Name, selectedSect, StringComparison.OrdinalIgnoreCase));
+        }
+
+        OnPropertyChanged(nameof(TotalMacroCount));
+        OnPropertyChanged(nameof(GeneralMacroCount));
+        RebuildTagFilterChoices();
+        RebuildFilteredItems();
+    }
+
+    private void RebuildTagFilterChoices()
+    {
+        var selectedIds = TagFilterChoices.Where(choice => choice.IsSelected).Select(choice => choice.Id).ToHashSet();
+        foreach (var choice in TagFilterChoices)
+        {
+            choice.PropertyChanged -= OnTagFilterChoiceChanged;
+        }
+
+        TagFilterChoices.Clear();
+        foreach (var tag in _document.Tags)
+        {
+            var choice = new TagChoiceViewModel(tag.Id, tag.Name, tag.Color, selectedIds.Contains(tag.Id));
+            choice.PropertyChanged += OnTagFilterChoiceChanged;
+            TagFilterChoices.Add(choice);
+        }
+    }
+
+    private void OnTagFilterChoiceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TagChoiceViewModel.IsSelected))
+        {
+            RebuildFilteredItems();
+        }
+    }
+
+    private void RebuildFilteredItems()
+    {
+        var selectedId = SelectedBankItem?.Item.Id;
+        FilteredBankItems.Clear();
+        IEnumerable<MacroBankItem> items = _document.Items;
+        items = FilterKind switch
+        {
+            MacroBankFilterKind.General => items.Where(item => string.IsNullOrWhiteSpace(item.SectTag)),
+            MacroBankFilterKind.Sect when SelectedBankSectCard is not null =>
+                items.Where(item => SectMatches(item.SectTag, SelectedBankSectCard.Name)),
+            _ => items
+        };
+
+        var selectedTagIds = TagFilterChoices.Where(choice => choice.IsSelected).Select(choice => choice.Id).ToHashSet();
+        if (selectedTagIds.Count > 0)
+        {
+            items = items.Where(item => item.TagIds.Any(selectedTagIds.Contains));
+        }
+
+        foreach (var item in items.OrderBy(item => item.SortOrder).ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            FilteredBankItems.Add(new MacroBankItemViewModel(item, TagsOf(item)));
+        }
+
+        SelectedBankItem = FilteredBankItems.FirstOrDefault(vm => vm.Item.Id == selectedId);
+        _selectedBankItems = Array.Empty<MacroBankItemViewModel>();
+    }
+
+    private IReadOnlyList<MacroBankTag> TagsOf(MacroBankItem item)
+        => item.TagIds.Count == 0
+            ? Array.Empty<MacroBankTag>()
+            : _document.Tags.Where(tag => item.TagIds.Contains(tag.Id)).ToList();
+
+    private int NextSortOrder()
+        => _document.Items.Count == 0 ? 0 : _document.Items.Max(item => item.SortOrder) + 1;
+
+    /// <summary>拖一张宏卡放到另一张上：把它从原位置挪走、插到目标那条现在所在的位置，
+    /// 其余条目保持相对顺序，重新按新排列连续编号写回 SortOrder。</summary>
+    public void ReorderItem(Guid draggedId, Guid targetId)
+    {
+        if (draggedId == targetId)
+        {
             return;
         }
 
-        if (!IncludeMacros && !IncludeActionButtons)
+        var draggedIndex = _document.Items.FindIndex(item => item.Id == draggedId);
+        if (draggedIndex < 0)
         {
-            MessageBox.Show("当前来源角色没有可单独保存的宏或技能/动作栏。本地配置可能未生成，或相关设置正在使用服务器同步。", "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var dragged = _document.Items[draggedIndex];
+        _document.Items.RemoveAt(draggedIndex);
+        var insertAt = _document.Items.FindIndex(item => item.Id == targetId);
+        _document.Items.Insert(insertAt < 0 ? _document.Items.Count : insertAt, dragged);
+
+        for (var i = 0; i < _document.Items.Count; i++)
+        {
+            _document.Items[i] = _document.Items[i] with { SortOrder = i };
+        }
+
+        SaveDocument();
+        RebuildBankView();
+    }
+
+    /// <summary>拖一个标签 chip 放到另一个上：直接重排 `_document.Tags` 这个 List 本身的顺序——
+    /// 筛选行/编辑器面板都是按这个 List 的顺序原样展示，不需要额外的 SortOrder 字段。</summary>
+    public void ReorderTag(Guid draggedId, Guid targetId)
+    {
+        if (draggedId == targetId)
+        {
+            return;
+        }
+
+        var draggedIndex = _document.Tags.FindIndex(tag => tag.Id == draggedId);
+        if (draggedIndex < 0)
+        {
+            return;
+        }
+
+        var dragged = _document.Tags[draggedIndex];
+        _document.Tags.RemoveAt(draggedIndex);
+        var insertAt = _document.Tags.FindIndex(tag => tag.Id == targetId);
+        _document.Tags.Insert(insertAt < 0 ? _document.Tags.Count : insertAt, dragged);
+
+        SaveDocument();
+        BuildEditorChoices();
+        RebuildBankView();
+    }
+
+    /// <summary>标签筛选 chip 点击：不按 Ctrl = 单选（点已经是唯一选中的那个会清空筛选，其余点击都
+    /// 变成"只选它"）；按住 Ctrl = 累加/去掉这一个，其它保持不动。跟编辑器里"一条宏可以挂多个标签"
+    /// 是不同的交互场景，那边始终自由多选，不受这条规则影响。</summary>
+    public void SetTagFilterSelection(Guid tagId, bool additive)
+    {
+        if (additive)
+        {
+            var target = TagFilterChoices.FirstOrDefault(choice => choice.Id == tagId);
+            if (target is not null)
+            {
+                target.IsSelected = !target.IsSelected;
+            }
+
+            return;
+        }
+
+        var wasSoleSelection = TagFilterChoices.Count(choice => choice.IsSelected) == 1
+            && TagFilterChoices.FirstOrDefault(choice => choice.IsSelected)?.Id == tagId;
+        foreach (var choice in TagFilterChoices)
+        {
+            choice.IsSelected = !wasSoleSelection && choice.Id == tagId;
+        }
+    }
+
+    // ===== 导入 =====
+
+    [RelayCommand]
+    private void BeginImport()
+    {
+        IsImportMode = true;
+        StatusMessage = "选择一个角色，把它 custom.dat 里的宏导入宏库（自动按角色门派归类）。";
+    }
+
+    [RelayCommand]
+    private void CancelImport() => IsImportMode = false;
+
+    partial void OnIsImportModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BankListVisibility));
+        OnPropertyChanged(nameof(ImportVisibility));
+    }
+
+    [RelayCommand]
+    private void ShowMacroSectView() => BrowserMode = MacroPresetBrowserMode.Sect;
+
+    [RelayCommand]
+    private void ShowMacroAccountView() => BrowserMode = MacroPresetBrowserMode.Account;
+
+    partial void OnBrowserModeChanged(MacroPresetBrowserMode value)
+    {
+        OnPropertyChanged(nameof(MacroSectCardsVisibility));
+        OnPropertyChanged(nameof(MacroAccountCardsVisibility));
+        RebuildMacroCharacterCards();
+    }
+
+    partial void OnSelectedMacroSectCardChanged(SectDashboardCardViewModel? value)
+    {
+        if (BrowserMode == MacroPresetBrowserMode.Sect)
+        {
+            RebuildMacroCharacterCards();
+        }
+    }
+
+    partial void OnSelectedMacroAccountCardChanged(AccountDashboardCardViewModel? value)
+    {
+        if (BrowserMode == MacroPresetBrowserMode.Account)
+        {
+            RebuildMacroCharacterCards();
+        }
+    }
+
+    [RelayCommand]
+    private void ImportSelectedCharacter()
+    {
+        if (_profile is null || SelectedMacroSourceCard is null)
+        {
+            MessageBox.Show("请先选择一个来源角色。", "无法导入", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var character = SelectedMacroSourceCard.Character;
+        if (!_macroService.CanExtractFromCharacter(character.CharacterPath))
+        {
+            MessageBox.Show("这个角色没有可读的宏（缺少 custom.dat，可能开了服务器同步）。", "无法导入", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         try
         {
-            var macros = IncludeMacros && CanIncludeMacros ? _macroService.ExtractFromCharacter(SourceCharacter.CharacterPath) : null;
-            var actionButtons = IncludeActionButtons && CanIncludeActionButtons
-                ? _skillPlacementService.ExtractFromCharacter(SourceCharacter.CharacterPath)
-                : null;
-            var preset = new MacroPresetRecord(
-                1,
-                Guid.NewGuid(),
-                _profile.Id,
-                string.IsNullOrWhiteSpace(PresetName) ? $"预设 {DateTime.Now:MM-dd HHmm}" : PresetName.Trim(),
-                SelectedSectOption?.Tag,
-                SelectedSectOption?.Color,
-                SourceCharacter.Key,
-                macros is not null,
-                actionButtons is not null,
-                macros,
-                actionButtons,
-                DateTime.Now);
-            _store.Save(preset);
-            _repository.AddLog("Info", $"创建宏/动作栏预设：{preset.Name}");
-            ReloadPresets();
-            SelectedPreset = Presets.FirstOrDefault(item => item.Id == preset.Id);
-            StatusMessage = $"已保存：{preset.Name}（{preset.ModuleSummary}）";
+            var snapshot = _macroService.ExtractFromCharacter(character.CharacterPath);
+            var entries = _macroService.ParseEntries(snapshot);
+            var family = SectCatalog.GetFamilyForCharacter(character.Sect, character.Kungfu, character.SectTag);
+            var added = 0;
+            var skipped = 0;
+            foreach (var entry in entries)
+            {
+                var duplicate = _document.Items.Any(item =>
+                    string.Equals(item.Name, entry.Name, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(item.Command, entry.Command, StringComparison.Ordinal));
+                if (duplicate)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                _document.Items.Add(new MacroBankItem(
+                    2, Guid.NewGuid(), _profile.Id,
+                    string.IsNullOrWhiteSpace(entry.Name) ? $"{character.CharacterName} #{entry.Index}" : entry.Name,
+                    entry.Description, entry.Command, entry.Icon,
+                    family.Name, family.Color, Array.Empty<Guid>(), character.Key,
+                    DateTime.Now, DateTime.Now, NextSortOrder()));
+                added++;
+            }
+
+            SaveDocument();
+            _repository.AddLog("Info", $"宏库导入：{character.DisplayName} → 新增 {added} 个（跳过重复 {skipped}）");
+            StatusMessage = $"已从 {character.CharacterName} 导入 {added} 个宏（跳过重复 {skipped} 个），归入门派：{family.Name}。";
+            IsImportMode = false;
+            RebuildBankView();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
-            StatusMessage = "宏/动作栏预设保存失败。";
+            MessageBox.Show(ex.Message, "导入失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    [RelayCommand]
-    private void ApplyPreset()
+    // ===== 应用到角色（从宏库拖宏到角色卡上，写进 custom.dat） =====
+
+    /// <summary>
+    /// 把宏库里的一个或多个宏应用到目标角色：**合并进**目标已有宏，不清空目标其它宏
+    /// （同名覆盖、异名追加）。写 custom.dat 前先关游戏检查 + 自动完整快照，可回滚。
+    /// </summary>
+    public void ApplyMacrosToCharacter(IReadOnlyList<MacroBankItemViewModel> macros, CharacterConfig target)
     {
-        if (_profile is null || SelectedPreset is null || TargetCharacter is null)
+        if (macros.Count == 0)
         {
-            MessageBox.Show("请选择预设和目标角色。", "无法应用", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (_processGuard.IsGameRunning())
         {
-            MessageBox.Show("检测到剑网3正在运行。请关闭游戏后再写入宏和动作栏。", "禁止写入", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("检测到剑网3正在运行。请关闭游戏后再写入宏。", "禁止写入", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        var mismatch = !SectMatches(SelectedPreset.SectTag, TargetCharacter.SectTag);
-        var warning = mismatch
-            ? "\n\n门派/心法不匹配，仍可继续，但宏中的技能和动作栏位置可能不可用。"
-            : string.Empty;
+        if (!_macroService.CanExtractFromCharacter(target.CharacterPath))
+        {
+            MessageBox.Show("目标角色缺少可读的 custom.dat（可能还没登录生成，或开了服务器同步），无法写入宏。", "无法应用", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var names = string.Join("、", macros.Select(macro => macro.Item.Name));
         var answer = MessageBox.Show(
-            $"将“{SelectedPreset.Name}”应用到：\n{TargetCharacter.DisplayName}\n内容：{SelectedPreset.ModuleSummary}{warning}\n\n覆盖前会自动完整备份目标角色。继续？",
-            "应用宏/动作栏预设",
+            $"把 {macros.Count} 个宏应用到角色：\n{target.DisplayName}\n\n宏：{names}\n\n会合并进该角色已有的宏（同名覆盖、其它保留）。写入前自动完整备份目标角色，可回滚。继续？",
+            "应用宏到角色",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes)
@@ -253,124 +515,440 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
         try
         {
-            _backupService.CreateAutoSnapshot(_profile, TargetCharacter, $"应用预设 {SelectedPreset.Name} 前自动快照");
-            if (SelectedPreset.IncludesMacros && SelectedPreset.Macros is not null)
+            var existing = _macroService.ParseEntries(_macroService.ExtractFromCharacter(target.CharacterPath)).ToList();
+            foreach (var macro in macros)
             {
-                _macroService.RestoreToCharacter(TargetCharacter.CharacterPath, SelectedPreset.Macros);
+                var incoming = new GameMacroEntry(0, macro.Item.Name, macro.Item.Description, macro.Item.Command, macro.Item.Icon, "{}");
+                var index = string.IsNullOrWhiteSpace(macro.Item.Name)
+                    ? -1
+                    : existing.FindIndex(entry => string.Equals(entry.Name, macro.Item.Name, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                {
+                    // 同名覆盖：保留目标那条的 RawEntry（含技能栏绑定等额外字段），只换名字/命令/说明/图标。
+                    existing[index] = existing[index] with
+                    {
+                        Name = incoming.Name,
+                        Description = incoming.Description,
+                        Command = incoming.Command,
+                        Icon = incoming.Icon
+                    };
+                }
+                else
+                {
+                    existing.Add(incoming);
+                }
             }
 
-            if (SelectedPreset.IncludesActionButtons && SelectedPreset.ActionButtons is not null)
+            var snapshot = _macroService.CreateSnapshotFromEntries(existing);
+
+            if (_profile is not null)
             {
-                _skillPlacementService.RestoreToCharacter(TargetCharacter.CharacterPath, SelectedPreset.ActionButtons);
+                _backupService.CreateAutoSnapshot(_profile, target, $"应用宏到角色前自动快照（{macros.Count} 个宏）");
             }
 
-            _repository.AddLog("Info", $"应用宏/动作栏预设：{SelectedPreset.Name} -> {TargetCharacter.DisplayName}");
-            StatusMessage = $"已应用“{SelectedPreset.Name}”到 {TargetCharacter.CharacterName}。";
+            _macroService.RestoreToCharacter(target.CharacterPath, snapshot);
+            _repository.AddLog("Info", $"应用宏到角色：{names} -> {target.DisplayName}");
+            StatusMessage = $"已把 {macros.Count} 个宏应用到 {target.CharacterName}（已合并、可从备份回滚）。";
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"{ex.Message}\n\n操作前快照已保留，可在备份/历史中回滚。", "应用失败", MessageBoxButton.OK, MessageBoxImage.Error);
-            StatusMessage = "宏/动作栏预设应用失败。";
+            MessageBox.Show($"{ex.Message}\n\n如果操作前已生成快照，可在备份器里回滚目标角色。", "应用失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusMessage = "应用宏到角色失败。";
         }
     }
 
+    // ===== 库操作：单条（编辑/复制/删除/改门派/改标签） =====
+
     [RelayCommand]
-    private void DeletePreset()
+    private void AddNewMacro()
     {
-        if (SelectedPreset is null)
+        if (_profile is null)
         {
             return;
         }
 
-        if (MessageBox.Show($"删除预设“{SelectedPreset.Name}”？", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        // 左边选中门派时，+ 出来的宏自动带该门派；通用/全部则是通用宏。
+        var family = FilterKind == MacroBankFilterKind.Sect ? SelectedBankSectCard?.Family : null;
+        var item = new MacroBankItem(
+            2, Guid.NewGuid(), _profile.Id,
+            family is null ? "新宏" : $"{family.Name} 新宏",
+            string.Empty, "/cast 技能名", 0,
+            family?.Name, family?.Color, Array.Empty<Guid>(), null,
+            DateTime.Now, DateTime.Now, NextSortOrder());
+        _document.Items.Add(item);
+        SaveDocument();
+        RebuildBankView();
+        var vm = FilteredBankItems.FirstOrDefault(candidate => candidate.Item.Id == item.Id);
+        if (vm is not null)
+        {
+            EditItem(vm);
+        }
+    }
+
+    public void EditItem(MacroBankItemViewModel item)
+    {
+        SelectedBankItem = FilteredBankItems.FirstOrDefault(vm => vm.Item.Id == item.Item.Id) ?? item;
+        LoadEditor(item.Item);
+        EditRequested?.Invoke();
+    }
+
+    public void DuplicateItem(MacroBankItemViewModel item)
+    {
+        var copy = item.Item with
+        {
+            Id = Guid.NewGuid(),
+            Name = item.Item.Name + " 副本",
+            CreatedAt = DateTime.Now,
+            UpdatedAt = DateTime.Now,
+            SortOrder = NextSortOrder()
+        };
+        _document.Items.Add(copy);
+        SaveDocument();
+        RebuildBankView();
+        StatusMessage = $"已创建副本：{copy.Name}";
+    }
+
+    public void DeleteItem(MacroBankItemViewModel item)
+    {
+        if (MessageBox.Show($"删除宏“{item.Item.Name}”？", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
 
-        _store.Delete(SelectedPreset);
-        _repository.AddLog("Info", $"删除宏/动作栏预设：{SelectedPreset.Name}");
-        ReloadPresets();
-        StatusMessage = "预设已删除。";
+        DeleteItemCore(item.Item.Id);
+        SaveDocument();
+        RebuildBankView();
+        StatusMessage = $"已删除宏：{item.Item.Name}";
+    }
+
+    public void CopyItemText(MacroBankItemViewModel item)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                Clipboard.SetText(item.Item.Command);
+                StatusMessage = $"已复制宏文本：{item.Item.Name}";
+                return;
+            }
+            catch
+            {
+                Thread.Sleep(30);
+            }
+        }
+
+        StatusMessage = "复制失败：剪贴板被其它程序占用。";
+    }
+
+    public void SetItemSect(MacroBankItemViewModel item, string? familyName)
+    {
+        var family = familyName is null ? null : SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == familyName);
+        UpdateItem(item.Item.Id, record => record with
+        {
+            SectTag = family?.Name,
+            SectColor = family?.Color,
+            UpdatedAt = DateTime.Now
+        });
+        StatusMessage = family is null ? $"已把“{item.Item.Name}”改为通用宏。" : $"已把“{item.Item.Name}”归入 {family.Name}。";
+    }
+
+    public void ToggleItemTag(MacroBankItemViewModel item, Guid tagId, bool assign)
+    {
+        UpdateItem(item.Item.Id, record =>
+        {
+            var tagIds = record.TagIds.ToList();
+            if (assign && !tagIds.Contains(tagId))
+            {
+                tagIds.Add(tagId);
+            }
+            else if (!assign)
+            {
+                tagIds.Remove(tagId);
+            }
+
+            return record with { TagIds = tagIds, UpdatedAt = DateTime.Now };
+        });
+    }
+
+    // ===== 库操作：批量（Ctrl/Shift 多选后对右键菜单里选到的宏一次性生效） =====
+
+    public void BatchDeleteItems(IReadOnlyList<MacroBankItemViewModel> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        if (MessageBox.Show($"删除选中的 {items.Count} 个宏？", "批量删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            DeleteItemCore(item.Item.Id);
+        }
+
+        SaveDocument();
+        RebuildBankView();
+        StatusMessage = $"已批量删除 {items.Count} 个宏。";
+    }
+
+    public void BatchSetSect(IReadOnlyList<MacroBankItemViewModel> items, string? familyName)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var family = familyName is null ? null : SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == familyName);
+        foreach (var item in items)
+        {
+            var index = _document.Items.FindIndex(candidate => candidate.Id == item.Item.Id);
+            if (index >= 0)
+            {
+                _document.Items[index] = _document.Items[index] with
+                {
+                    SectTag = family?.Name,
+                    SectColor = family?.Color,
+                    UpdatedAt = DateTime.Now
+                };
+            }
+        }
+
+        SaveDocument();
+        RebuildBankView();
+        StatusMessage = family is null
+            ? $"已把 {items.Count} 个宏改为通用宏。"
+            : $"已把 {items.Count} 个宏归入 {family.Name}。";
+    }
+
+    public void BatchToggleTag(IReadOnlyList<MacroBankItemViewModel> items, Guid tagId, bool assign)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            var index = _document.Items.FindIndex(candidate => candidate.Id == item.Item.Id);
+            if (index < 0)
+            {
+                continue;
+            }
+
+            var tagIds = _document.Items[index].TagIds.ToList();
+            if (assign && !tagIds.Contains(tagId))
+            {
+                tagIds.Add(tagId);
+            }
+            else if (!assign)
+            {
+                tagIds.Remove(tagId);
+            }
+
+            _document.Items[index] = _document.Items[index] with { TagIds = tagIds, UpdatedAt = DateTime.Now };
+        }
+
+        SaveDocument();
+        RebuildBankView();
+        var tagName = _document.Tags.FirstOrDefault(t => t.Id == tagId)?.Name ?? "标签";
+        StatusMessage = assign
+            ? $"已给 {items.Count} 个宏加上标签「{tagName}」。"
+            : $"已从 {items.Count} 个宏移除标签「{tagName}」。";
+    }
+
+    private void DeleteItemCore(Guid id)
+    {
+        _document.Items.RemoveAll(candidate => candidate.Id == id);
+        if (_editingItemId == id)
+        {
+            _editingItemId = null;
+            EditorEntry = null;
+            MacroEditorStatus = "该宏已删除。";
+        }
+    }
+
+    private void UpdateItem(Guid id, Func<MacroBankItem, MacroBankItem> update)
+    {
+        var index = _document.Items.FindIndex(item => item.Id == id);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _document.Items[index] = update(_document.Items[index]);
+        SaveDocument();
+        RebuildBankView();
+    }
+
+    // ===== 标签管理 =====
+
+    public IReadOnlyList<MacroBankTag> Tags => _document.Tags;
+
+    [RelayCommand]
+    private void CreateTag()
+    {
+        var name = Views.InputDialog.Ask("新建标签", "输入标签名称", "");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var color = TagPalette[_document.Tags.Count % TagPalette.Length];
+        _document.Tags.Add(new MacroBankTag(Guid.NewGuid(), name.Trim(), color));
+        SaveDocument();
+        BuildEditorChoices();
+        RebuildBankView();
+        StatusMessage = $"已新建标签：{name.Trim()}";
+    }
+
+    public void RenameTag(Guid tagId)
+    {
+        var index = _document.Tags.FindIndex(t => t.Id == tagId);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var name = Views.InputDialog.Ask("重命名标签", "输入新名称", _document.Tags[index].Name);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        _document.Tags[index] = _document.Tags[index] with { Name = name.Trim() };
+        SaveDocument();
+        BuildEditorChoices();
+        RebuildBankView();
+    }
+
+    public void SetTagColor(Guid tagId, string color)
+    {
+        var index = _document.Tags.FindIndex(t => t.Id == tagId);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _document.Tags[index] = _document.Tags[index] with { Color = color };
+        SaveDocument();
+        BuildEditorChoices();
+        RebuildBankView();
+    }
+
+    public void DeleteTag(Guid tagId)
+    {
+        var tag = _document.Tags.FirstOrDefault(t => t.Id == tagId);
+        if (tag is null)
+        {
+            return;
+        }
+
+        if (MessageBox.Show($"删除标签“{tag.Name}”？已经打了这个标签的宏不会被删除，只是摘掉这个标签。", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        for (var i = 0; i < _document.Items.Count; i++)
+        {
+            if (_document.Items[i].TagIds.Contains(tag.Id))
+            {
+                _document.Items[i] = _document.Items[i] with { TagIds = _document.Items[i].TagIds.Where(id => id != tag.Id).ToList() };
+            }
+        }
+
+        _document.Tags.Remove(tag);
+        SaveDocument();
+        BuildEditorChoices();
+        RebuildBankView();
+    }
+
+    public static IReadOnlyList<string> TagColors => TagPalette;
+
+    // ===== 编辑器 =====
+
+    partial void OnSelectedBankItemChanged(MacroBankItemViewModel? value)
+    {
+        if (value is not null)
+        {
+            LoadEditor(value.Item);
+        }
+    }
+
+    private void LoadEditor(MacroBankItem item)
+    {
+        _editingItemId = item.Id;
+        EditorEntry = new MacroEditorEntryViewModel(new GameMacroEntry(1, item.Name, item.Description, item.Command, item.Icon, "{}"));
+        SelectedEditorSect = EditorSectChoices.FirstOrDefault(choice => string.Equals(choice.FamilyName, item.SectTag, StringComparison.OrdinalIgnoreCase))
+            ?? EditorSectChoices.FirstOrDefault();
+
+        EditorTagChoices.Clear();
+        foreach (var tag in _document.Tags)
+        {
+            EditorTagChoices.Add(new TagChoiceViewModel(tag.Id, tag.Name, tag.Color, item.TagIds.Contains(tag.Id)));
+        }
+
+        MacroEditorStatus = $"正在编辑：{item.Name}（保存写回宏库）";
     }
 
     [RelayCommand]
-    private void AddMacro()
+    private void SaveBankEdit()
     {
-        if (SelectedPreset is null)
+        if (_profile is null || EditorEntry is null || _editingItemId is null)
         {
-            MacroEditorStatus = "请先选择一个预设。";
+            MacroEditorStatus = "没有正在编辑的宏；先在宏库里双击一个，或点 + 新建。";
             return;
         }
 
-        var entry = new MacroEditorEntryViewModel(new GameMacroEntry(
-            MacroEntries.Count + 1,
-            $"新宏 {MacroEntries.Count + 1}",
-            string.Empty,
-            "/cast 技能名",
-            0,
-            "{}"));
-        MacroEntries.Add(entry);
-        SelectedMacroEntry = entry;
-        MacroEditorStatus = "已新增宏，保存后才会写入预设。";
-    }
-
-    [RelayCommand]
-    private void DeleteMacro()
-    {
-        if (SelectedMacroEntry is null)
-        {
-            return;
-        }
-
-        var index = MacroEntries.IndexOf(SelectedMacroEntry);
-        MacroEntries.Remove(SelectedMacroEntry);
-        RenumberMacroEntries();
-        SelectedMacroEntry = MacroEntries.Count == 0
+        var family = SelectedEditorSect?.FamilyName is null
             ? null
-            : MacroEntries[Math.Clamp(index, 0, MacroEntries.Count - 1)];
-        MacroEditorStatus = "已移除宏，保存后才会写入预设。";
+            : SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == SelectedEditorSect.FamilyName);
+        var tagIds = EditorTagChoices.Where(choice => choice.IsSelected).Select(choice => choice.Id).ToList();
+        UpdateItem(_editingItemId.Value, record => record with
+        {
+            Name = string.IsNullOrWhiteSpace(EditorEntry.Name) ? record.Name : EditorEntry.Name.Trim(),
+            Description = EditorEntry.Description.Trim(),
+            Command = EditorEntry.Command.Trim(),
+            Icon = EditorEntry.Icon,
+            SectTag = family?.Name,
+            SectColor = family?.Color,
+            TagIds = tagIds,
+            UpdatedAt = DateTime.Now
+        });
+        _repository.AddLog("Info", $"宏库编辑：{EditorEntry.Name}");
+        MacroEditorStatus = $"已保存到宏库：{EditorEntry.Name}";
     }
 
-    [RelayCommand]
-    private void SaveMacroEdits()
+    private void BuildEditorChoices()
     {
-        if (SelectedPreset is null)
+        var currentSect = SelectedEditorSect?.FamilyName;
+        EditorSectChoices.Clear();
+        EditorSectChoices.Add(new SectChoiceViewModel("通用（不属于门派）", null, "#9B9B96"));
+        foreach (var sectName in SectCatalog.DisplaySectOrder)
         {
-            MacroEditorStatus = "请先选择一个预设。";
-            return;
-        }
-
-        try
-        {
-            var entries = MacroEntries.Select((entry, index) => entry.ToEntry(index + 1)).ToArray();
-            var snapshot = _macroService.CreateSnapshotFromEntries(entries);
-            var updated = SelectedPreset with
+            var family = SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == sectName);
+            if (family is not null)
             {
-                IncludesMacros = true,
-                Macros = snapshot
-            };
-            _store.Save(updated);
-            _repository.AddLog("Info", $"编辑宏预设：{updated.Name}");
-            var selectedId = updated.Id;
-            ReloadPresets();
-            SelectedPreset = Presets.FirstOrDefault(preset => preset.Id == selectedId);
-            MacroEditorStatus = $"已保存 {snapshot.MacroCount} 个宏到“{updated.Name}”。";
+                EditorSectChoices.Add(new SectChoiceViewModel(family.Name, family.Name, family.Color));
+            }
         }
-        catch (Exception ex)
+
+        SelectedEditorSect = EditorSectChoices.FirstOrDefault(choice => string.Equals(choice.FamilyName, currentSect, StringComparison.OrdinalIgnoreCase))
+            ?? EditorSectChoices.FirstOrDefault();
+
+        // 编辑器里的标签勾选面板随标签目录变化而重建；如果当前正在编辑一条宏，重新按它的 TagIds 勾选。
+        var editingId = _editingItemId;
+        var editingRecord = editingId is null ? null : _document.Items.FirstOrDefault(item => item.Id == editingId);
+        EditorTagChoices.Clear();
+        foreach (var tag in _document.Tags)
         {
-            MessageBox.Show(ex.Message, "宏保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
-            MacroEditorStatus = "宏保存失败，请检查命令文本。";
+            EditorTagChoices.Add(new TagChoiceViewModel(tag.Id, tag.Name, tag.Color, editingRecord?.TagIds.Contains(tag.Id) ?? false));
         }
     }
 
-    [RelayCommand]
-    private void ReloadMacroEditor()
-    {
-        if (SelectedPreset is not null)
-        {
-            LoadMacroEditor(SelectedPreset);
-        }
-    }
+    // ===== 杂项 =====
 
     [RelayCommand]
     private void OpenMacroManual()
@@ -384,84 +962,83 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         Process.Start(new ProcessStartInfo(MacroManualPath) { UseShellExecute = true });
     }
 
-    private void ReloadPresets()
+    private void SaveDocument()
     {
-        var selectedId = SelectedPreset?.Id;
-        Presets.Clear();
         if (_profile is not null)
         {
-            foreach (var preset in _store.Load(_profile.Id))
-            {
-                Presets.Add(preset);
-            }
+            _bankStore.Save(_profile.Id, _document);
         }
-
-        SelectedPreset = Presets.FirstOrDefault(preset => preset.Id == selectedId) ?? Presets.FirstOrDefault();
     }
 
-    private void LoadMacroEditor(MacroPresetRecord preset)
+    private void RebuildBrowserCards()
     {
-        MacroEntries.Clear();
-        if (!preset.IncludesMacros || preset.Macros is null)
-        {
-            SelectedMacroEntry = null;
-            MacroEditorStatus = "当前预设没有宏数据；可以新增宏后保存到该预设。";
-            return;
-        }
+        var selectedSect = SelectedMacroSectCard?.Name;
+        var selectedAccount = SelectedMacroAccountCard?.Account;
 
-        try
+        MacroSectCards.Clear();
+        foreach (var sectName in SectCatalog.DisplaySectOrder)
         {
-            foreach (var entry in _macroService.ParseEntries(preset.Macros))
+            var family = SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == sectName);
+            if (family is null)
             {
-                MacroEntries.Add(new MacroEditorEntryViewModel(entry));
+                continue;
             }
 
-            SelectedMacroEntry = MacroEntries.FirstOrDefault();
-            MacroEditorStatus = $"已加载 {MacroEntries.Count} 个宏。";
+            var card = new SectDashboardCardViewModel(family);
+            card.Refresh(
+                Characters.Count(character => CharacterBelongsToFamily(character, family)),
+                _document.Items.Count(item => SectMatches(item.SectTag, family.Name)));
+            MacroSectCards.Add(card);
         }
-        catch (Exception ex)
+
+        MacroAccountCards.Clear();
+        foreach (var account in Characters
+                     .Select(character => character.Account)
+                     .Where(account => !string.IsNullOrWhiteSpace(account))
+                     .Distinct(StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(account => account))
         {
-            SelectedMacroEntry = null;
-            MacroEditorStatus = $"宏解析失败：{ex.Message}";
+            var accountCharacters = Characters.Where(character => string.Equals(character.Account, account, StringComparison.OrdinalIgnoreCase)).ToList();
+            var card = new AccountDashboardCardViewModel(account);
+            card.Refresh(accountCharacters.Select(character => character.Server).Distinct(StringComparer.OrdinalIgnoreCase).Count(), accountCharacters.Count);
+            MacroAccountCards.Add(card);
         }
+
+        SelectedMacroSectCard = MacroSectCards.FirstOrDefault(card => string.Equals(card.Name, selectedSect, StringComparison.OrdinalIgnoreCase))
+            ?? MacroSectCards.FirstOrDefault(card => card.CharacterCount > 0)
+            ?? MacroSectCards.FirstOrDefault();
+        SelectedMacroAccountCard = MacroAccountCards.FirstOrDefault(card => string.Equals(card.Account, selectedAccount, StringComparison.OrdinalIgnoreCase))
+            ?? MacroAccountCards.FirstOrDefault();
+        RebuildMacroCharacterCards();
     }
 
-    private void RenumberMacroEntries()
+    private void RebuildMacroCharacterCards()
     {
-        for (var index = 0; index < MacroEntries.Count; index++)
+        var selectedSource = SelectedMacroSourceCard?.Character.Key;
+        IEnumerable<CharacterConfig> characters = Characters;
+        if (BrowserMode == MacroPresetBrowserMode.Sect && SelectedMacroSectCard is not null)
         {
-            MacroEntries[index].Index = index + 1;
+            characters = characters.Where(character => CharacterBelongsToFamily(character, SelectedMacroSectCard.Family));
         }
+        else if (BrowserMode == MacroPresetBrowserMode.Account && SelectedMacroAccountCard is not null)
+        {
+            characters = characters.Where(character => string.Equals(character.Account, SelectedMacroAccountCard.Account, StringComparison.OrdinalIgnoreCase));
+        }
+
+        MacroCharacterCards.Clear();
+        foreach (var character in characters.OrderBy(character => character.Server).ThenBy(character => character.CharacterName))
+        {
+            MacroCharacterCards.Add(new CharacterDashboardCardViewModel(character));
+        }
+
+        SelectedMacroSourceCard = MacroCharacterCards.FirstOrDefault(card => string.Equals(card.Character.Key, selectedSource, StringComparison.OrdinalIgnoreCase))
+            ?? MacroCharacterCards.FirstOrDefault();
     }
 
-    private static string BuildCapabilityText(bool canMacros, bool canActionButtons)
+    private static bool CharacterBelongsToFamily(CharacterConfig character, SectFamily family)
     {
-        var available = new List<string>();
-        var unavailable = new List<string>();
-        if (canMacros)
-        {
-            available.Add("宏");
-        }
-        else
-        {
-            unavailable.Add("宏（缺少可读 custom.dat）");
-        }
-
-        if (canActionButtons)
-        {
-            available.Add("技能/动作栏");
-        }
-        else
-        {
-            unavailable.Add("技能/动作栏（缺少 ActionBar 本地数据）");
-        }
-
-        var availableText = available.Count == 0 ? "无" : string.Join("、", available);
-        var unavailableText = unavailable.Count == 0 ? "无" : string.Join("、", unavailable);
-        var suffix = unavailable.Count == 0
-            ? "此角色的宏和技能栏数据都可单独保存。"
-            : "不可备份项通常是开启了服务器同步、或该角色还没在本机生成本地配置；请进游戏关闭服务器同步后重新登录，并改动/保存一次对应设置。";
-        return $"可单独备份：{availableText}\n不可单独备份：{unavailableText}\n{suffix}";
+        var current = SectCatalog.GetFamilyForCharacter(character.Sect, character.Kungfu, character.SectTag);
+        return string.Equals(current.Name, family.Name, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool SectMatches(string? left, string? right) =>
