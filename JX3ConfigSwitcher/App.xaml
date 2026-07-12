@@ -11,6 +11,8 @@
                                              PrimaryColor="Indigo"
                                              SecondaryColor="Pink" />
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign2.Defaults.xaml" />
+                <!-- 主壳设计令牌（门派色 wash 表面 + 中性/语义色 + 圆角/字体）；门派色由 AccentTheme.Apply 运行时重算。 -->
+                <ResourceDictionary Source="Theme/DesignTokens.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

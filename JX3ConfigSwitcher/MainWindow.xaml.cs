@@ -44,7 +44,19 @@ public partial class MainWindow : Window
         }
 
         ReloadShellProfiles();
+
+        StateChanged += (_, _) =>
+            MaxIcon.Kind = WindowState == WindowState.Maximized
+                ? PackIconKind.WindowRestore
+                : PackIconKind.WindowMaximize;
     }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Maximize_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     private void ShellProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -128,6 +140,10 @@ public partial class MainWindow : Window
     private void ApplyProfileTheme(Menpai menpai)
     {
         var accent = AccentTheme.ResolveUiAccent(menpai.Name);
+
+        // 主壳 wash 表面（AppBackground/Surface*/Panel* 等 DynamicResource）跟着门派色重算——整窗换肤。
+        AccentTheme.Apply(accent);
+
         try
         {
             var helper = new PaletteHelper();

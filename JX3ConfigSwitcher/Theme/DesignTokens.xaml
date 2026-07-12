@@ -1,0 +1,310 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- ============================================================
+         Couchpotato Dashboard 设计令牌（门派配色部署清单）
+         - 门派色驱动的 AccentBrush + 4 个 wash 表面：运行时由 AccentTheme.Apply 重算
+         - 其余中性/文字/语义/宏块色为固定值
+         ============================================================ -->
+
+    <!-- 门派强调色（运行时替换；默认使用暖橙 #CC785C，见 AccentTheme.DefaultAccent） -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#CC785C" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PrimaryHueMidBrush" Color="#CC785C" />
+
+    <!-- 半透明门派底色 wash（base 上叠 accent；运行时重算，下面是默认门派的预算值） -->
+    <SolidColorBrush x:Key="SurfaceShellBrush" Color="#372E2A" />
+    <SolidColorBrush x:Key="SurfaceRailBrush"  Color="#2F2724" />
+    <SolidColorBrush x:Key="SurfaceCardBrush"  Color="#3B3531" />
+    <SolidColorBrush x:Key="SurfaceGrooveBrush" Color="#322824" />
+
+    <!-- 备份器/截图管理复用的资源别名；顶层截图模块也走主壳主题。 -->
+    <SolidColorBrush x:Key="AppBackground" Color="#372E2A" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#CC3B3531" />
+    <SolidColorBrush x:Key="PanelAltBrush" Color="#B83B3835" />
+    <SolidColorBrush x:Key="InputBrush" Color="#CC322824" />
+    <SolidColorBrush x:Key="InputHoverBrush" Color="#D63C3733" />
+    <SolidColorBrush x:Key="LineBrush" Color="#665D52" />
+    <SolidColorBrush x:Key="LineStrongBrush" Color="#847A6C" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#80CC785C" />
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#4A2B1D20" />
+    <SolidColorBrush x:Key="ButtonSecondaryBrush" Color="#3B3531" />
+    <SolidColorBrush x:Key="TextBrush" Color="#ECECEC" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#C9C9C3" />
+    <SolidColorBrush x:Key="SubtleBrush" Color="#9B9B96" />
+
+    <!-- 页面外背景（不参与 wash） -->
+    <SolidColorBrush x:Key="PageBgBrush" Color="#262624" />
+
+    <!-- 文字层级 -->
+    <SolidColorBrush x:Key="TextPrimaryBrush"  Color="#ECECEC" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C9C9C3" />
+    <SolidColorBrush x:Key="TextWeakBrush"     Color="#9B9B96" />
+    <SolidColorBrush x:Key="TextMutedBrush"    Color="#6E6E68" />
+    <SolidColorBrush x:Key="TextDisabledBrush" Color="#57534C" />
+
+    <!-- 固定语义色（不随门派） -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#7FB685" />
+    <SolidColorBrush x:Key="InfoBrush"    Color="#3E92CC" />
+    <SolidColorBrush x:Key="WarnBrush"    Color="#D9B25C" />
+    <SolidColorBrush x:Key="HighRiskBrush" Color="#D9B25C" />
+    <SolidColorBrush x:Key="DangerBrush"  Color="#D45B57" />
+
+    <!-- 宏块类型色（固定，来自部署清单色系） -->
+    <SolidColorBrush x:Key="BlockKeyBrush"   Color="#CC3D38" />
+    <SolidColorBrush x:Key="BlockDelayBrush" Color="#3E92CC" />
+    <SolidColorBrush x:Key="BlockLoopBrush"  Color="#3FAE63" />
+    <SolidColorBrush x:Key="BlockCondBrush"  Color="#E0B12C" />
+
+    <!-- 细描边 -->
+    <SolidColorBrush x:Key="HairlineBrush" Color="#0DFFFFFF" />
+
+    <!-- 圆角 -->
+    <CornerRadius x:Key="RadiusShell">30</CornerRadius>
+    <CornerRadius x:Key="RadiusPromo">22</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">20</CornerRadius>
+    <CornerRadius x:Key="RadiusPanel">18</CornerRadius>
+    <CornerRadius x:Key="RadiusTile">16</CornerRadius>
+    <CornerRadius x:Key="RadiusChip">13</CornerRadius>
+    <CornerRadius x:Key="RadiusBadge">10</CornerRadius>
+
+    <!-- ============================================================
+         全局勾选框（隐式样式，整个助手所有 CheckBox 生效，含 jx3backup 的备份器/截图管理视图——
+         它们跑在同一个 Application 里）：22×22 圆角盒 + 内高光渐变做质感、未选中细描边、选中填
+         强调色 + 白色对勾 Path + 一圈柔和强调色投影加质感。比 WordPad 那种绿方块的默认勾好看很多。
+         本字典在 App.xaml 里排在 MaterialDesign 之后合并，隐式查找并入的赢，盖掉 MD 自带勾选框。
+         ============================================================ -->
+    <Style TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <Grid Width="22" Height="22" VerticalAlignment="Center">
+                            <Border x:Name="Box" CornerRadius="6"
+                                    Background="{DynamicResource SurfaceGrooveBrush}"
+                                    BorderBrush="#4D6E6E68" BorderThickness="1.4">
+                                <Border CornerRadius="5" BorderThickness="0">
+                                    <!-- 顶部一层极淡白到透明的渐变，给盒子一点凸起质感 -->
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#14FFFFFF" Offset="0" />
+                                            <GradientStop Color="#00FFFFFF" Offset="0.55" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                            </Border>
+                            <Path x:Name="Check" Stretch="Uniform" Width="12" Height="12"
+                                  Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2.4"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Data="M2,7 L6,11 L14,2" Opacity="0" />
+                        </Grid>
+                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentSoftBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Check" Property="Opacity" Value="1" />
+                            <Setter TargetName="Box" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="1.5" Direction="270" Opacity="0.4" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Check" Property="Opacity" Value="0.55" />
+                            <Setter TargetName="Check" Property="Data" Value="M2,7 L14,7" />
+                            <Setter TargetName="Check" Property="Stroke" Value="{DynamicResource TextWeakBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================================================
+         全局深色下拉框（隐式样式，未显式指定 Style 的 ComboBox 全部生效——备份器"分配给"、
+         宏视图"门派/心法"、拓印/技能循环里代码生成的 op 下拉等）。闭合框和展开浮层都是
+         暗色圆角+投影，不再出现系统默认的白底浮层。
+         结构要点：把"能点的 ToggleButton"做成铺满的透明命中层（必须 Style="{x:Null}"——
+         MaterialDesign 给 ToggleButton 的隐式样式是固定宽度的开关胶囊，模板换了它的宽高
+         setter 还在，会把整个下拉压成一颗小药丸，之前"分配给"缩成一坨就是这个原因），
+         视觉全部由底下的 Border/ContentPresenter 承担。
+         ============================================================ -->
+    <Style TargetType="{x:Type ComboBoxItem}">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+                    <Border x:Name="Root" Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}" Margin="0,1">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource InputHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type ComboBox}">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBox}">
+                    <Grid>
+                        <Border x:Name="Chrome"
+                                Background="{DynamicResource InputBrush}"
+                                BorderBrush="{DynamicResource HairlineBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12" />
+                        <ContentPresenter Margin="13,0,30,0"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Content="{TemplateBinding SelectionBoxItem}"
+                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                          IsHitTestVisible="False" />
+                        <TextBlock Text="⌄" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,2"
+                                   Foreground="{DynamicResource TextWeakBrush}" FontWeight="Bold" IsHitTestVisible="False" />
+                        <ToggleButton Style="{x:Null}"
+                                      Focusable="False" ClickMode="Press"
+                                      Background="Transparent" BorderThickness="0"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                      IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border Background="Transparent" />
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Popup Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                               IsOpen="{TemplateBinding IsDropDownOpen}">
+                            <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    Margin="0,4,12,14"
+                                    Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource HairlineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="13"
+                                    Padding="4">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.45" />
+                                </Border.Effect>
+                                <ScrollViewer CanContentScroll="True">
+                                    <ItemsPresenter />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource InputHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 字体（系统替代：拉丁/数字 Segoe UI，中文 Microsoft YaHei UI） -->
+    <FontFamily x:Key="DisplayFont">Segoe UI, Microsoft YaHei UI</FontFamily>
+    <FontFamily x:Key="BodyFont">Microsoft YaHei UI, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFont">Consolas, Microsoft YaHei UI</FontFamily>
+
+    <!-- ============================================================
+         全局半透明滚动条（隐式样式，整个助手所有 ScrollBar 生效，含备份器/截图管理这些
+         jx3backup 里的视图——它们跑在同一个 Application 里，隐式样式一样查得到）。
+         细轨 9px、轨道全透明、圆角半透明白 thumb，hover/拖动时加深。
+         注意：本字典在 App.xaml 里排在 MaterialDesign 之后合并，隐式查找后并入的赢，
+         所以这里会盖掉 MaterialDesign 自带的滚动条样式。
+         ============================================================ -->
+    <ControlTemplate x:Key="TranslucentThumbTemplate" TargetType="Thumb">
+        <Border x:Name="ThumbBg" Background="#26FFFFFF" CornerRadius="4" Margin="1" />
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBg" Property="Background" Value="#4DFFFFFF" />
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBg" Property="Background" Value="#66FFFFFF" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="9" />
+        <Setter Property="MinWidth" Value="9" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ScrollBar}">
+                    <Grid Background="Transparent">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Template="{StaticResource TranslucentThumbTemplate}" />
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="9" />
+                <Setter Property="MinHeight" Value="9" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type ScrollBar}">
+                            <Grid Background="Transparent">
+                                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" Focusable="False" />
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" Focusable="False" />
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Template="{StaticResource TranslucentThumbTemplate}" />
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+</ResourceDictionary>
