@@ -140,68 +140,14 @@
         <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,18">
             <StackPanel>
                 <TextBlock Text="团本账本" FontSize="32" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
-                <TextBlock Text="账号角色分配、Boss CD、收入支出、工资结算。角色先扫描进入池，再分配给任意 profile。"
+                <TextBlock Text="账号角色分配、Boss CD、收入支出、记账。角色先在「账号分配」里扫描进池，再分配给任意 profile。"
                            Margin="0,6,0,0" Style="{StaticResource Muted}"/>
             </StackPanel>
         </Border>
 
         <TabControl Grid.Row="1" Style="{StaticResource MaterialDesignFilledTabControl}">
-            <TabItem Header="概览">
+<TabItem Header="Boss CD">
                 <Grid Margin="0,18,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <UniformGrid Rows="1" Columns="5" Margin="0,0,0,18">
-                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                            <StackPanel>
-                                <TextBlock Text="收入" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Income, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                            <StackPanel>
-                                <TextBlock Text="支出" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Expense, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                            <StackPanel>
-                                <TextBlock Text="净收入" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Net, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                            <StackPanel>
-                                <TextBlock Text="掉落" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.RareDropCount}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="高频副本" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.TopRaid}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-
-                    <Border Grid.Row="1" MaxHeight="240" Style="{StaticResource Card}">
-                        <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="日期" Binding="{Binding Date, StringFormat=MM-dd}" Width="80"/>
-                                <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
-                                <DataGridTextColumn Header="副本" Binding="{Binding RaidName}" Width="150"/>
-                                <DataGridTextColumn Header="Boss" Binding="{Binding BossName}" Width="120"/>
-                                <DataGridTextColumn Header="类型" Binding="{Binding EntryType}" Width="80"/>
-                                <DataGridTextColumn Header="金额" Binding="{Binding Gold}" Width="90"/>
-                                <DataGridTextColumn Header="掉落" Binding="{Binding RareDrop}" Width="90"/>
-                                <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Border>
-
-                    <Grid Margin="0,18,0,0" Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="360"/>
                         <ColumnDefinition Width="*"/>
@@ -279,8 +225,7 @@
                                 <TextBlock Text="本 Profile CD 总览" Style="{StaticResource SectionTitle}"/>
                             </DockPanel>
 
-                            <!-- 矩阵：横轴=角色(列)，竖轴=副本全名(行，长了换行)。表头 + 各行共用列宽，副本多了竖着滚。
-                                 没有任何行时整个矩阵(含表头)收起，只留下面的空状态提示，避免"表头 + 提示"叠字。 -->
+                            <!-- 矩阵：横轴=角色(列)，竖轴=副本全名(行，长了换行)。表头 + 各行共用列宽，副本多了竖着滚。 -->
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                                 <ScrollViewer.Style>
                                     <Style TargetType="ScrollViewer">
@@ -385,10 +330,9 @@
                         </Grid>
                     </Border>
                 </Grid>
-                </Grid>
             </TabItem>
 
-            <TabItem Header="记账">
+<TabItem Header="记账">
                 <Grid Margin="0,18,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.05*"/>
@@ -451,11 +395,63 @@
                 </Grid>
             </TabItem>
 
-            
+<TabItem Header="概览">
+                <Grid Margin="0,18,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <UniformGrid Rows="1" Columns="5" Margin="0,0,0,18">
+                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                            <StackPanel>
+                                <TextBlock Text="收入" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding Overview.Income, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                            <StackPanel>
+                                <TextBlock Text="支出" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding Overview.Expense, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                            <StackPanel>
+                                <TextBlock Text="净收入" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding Overview.Net, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                            <StackPanel>
+                                <TextBlock Text="掉落" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding Overview.RareDropCount}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="高频副本" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding Overview.TopRaid}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
 
-            
+                    <Border Grid.Row="1" Style="{StaticResource Card}">
+                        <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="日期" Binding="{Binding Date, StringFormat=MM-dd}" Width="80"/>
+                                <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
+                                <DataGridTextColumn Header="副本" Binding="{Binding RaidName}" Width="150"/>
+                                <DataGridTextColumn Header="Boss" Binding="{Binding BossName}" Width="120"/>
+                                <DataGridTextColumn Header="类型" Binding="{Binding EntryType}" Width="80"/>
+                                <DataGridTextColumn Header="金额" Binding="{Binding Gold}" Width="90"/>
+                                <DataGridTextColumn Header="掉落" Binding="{Binding RareDrop}" Width="90"/>
+                                <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
 
-            <TabItem Header="账号分配" Visibility="Collapsed">
+<TabItem Header="账号分配">
                 <Grid Margin="0,18,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
