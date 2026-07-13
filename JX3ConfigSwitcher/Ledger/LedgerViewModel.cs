@@ -740,7 +740,12 @@ public sealed partial class LedgerViewModel : ObservableObject
                         ? names
                         : null;
                 var dots = raid.Bosses
-                    .Select(boss => new BossDotViewModel(boss, cleared is not null && cleared.Contains(boss)))
+                    .Select(boss => new ProfileCdDotViewModel(
+                        boss,
+                        cleared is not null && cleared.Contains(boss),
+                        role.CharacterKey,
+                        raid.Label,
+                        $"{role.CharacterName}　{raid.Label}　{boss}　(Ctrl+点击 手动标记/取消)"))
                     .ToList();
                 var clearedCount = dots.Count(dot => dot.IsCleared);
                 cells.Add(new ProfileCdCellViewModel(
@@ -750,6 +755,21 @@ public sealed partial class LedgerViewModel : ObservableObject
 
             ProfileCdRaidRows.Add(new ProfileCdRaidRowViewModel(raid.Label, cells));
         }
+    }
+
+    /// <summary>Ctrl+点击矩阵圆点：手动翻转这个角色×副本×boss 的已打/未打（覆盖茗伊同步的结果）。</summary>
+    public void ToggleProfileCdBoss(ProfileCdDotViewModel dot)
+    {
+        if (dot.IsCleared)
+        {
+            _ledgerRepository.DeleteLockout(dot.CharacterKey, dot.RaidLabel, dot.BossName);
+        }
+        else
+        {
+            _ledgerRepository.MarkBossCleared(dot.CharacterKey, dot.RaidLabel, dot.BossName, DateTime.Now);
+        }
+
+        RefreshLockouts();
     }
 
     /// <summary>按当前视角决定矩阵的行（副本，有序）。</summary>

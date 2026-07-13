@@ -148,84 +148,26 @@
         <TabControl Grid.Row="1" Style="{StaticResource MaterialDesignFilledTabControl}">
 <TabItem Header="Boss CD">
                 <Grid Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="360"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0,0,18,0">
-                        <StackPanel>
-                            <TextBlock Text="记录击杀" Style="{StaticResource SectionTitle}"/>
-                            <ComboBox ItemsSource="{Binding RaidNames}" SelectedItem="{Binding SelectedRaidName}" Margin="0,14,0,10" materialDesign:HintAssist.Hint="副本"/>
-                            <TextBlock Text="{Binding SelectedBossName, StringFormat=当前 Boss：{0}}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
-                            <ItemsControl ItemsSource="{Binding BossDots}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource BossDotButton}"
-                                                Command="{Binding DataContext.ToggleBossCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="25 人 CD 按下一个周一重置。10 人/特殊周期后续再细化。"
-                                       Margin="0,14,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}"/>
-
-                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,16,0,14"/>
-
-                            <TextBlock Text="从茗伊自动同步" Style="{StaticResource SectionTitle}" FontSize="17"/>
-                            <TextBlock Text="读取茗伊插件记录的秘境通关状态，按角色自动标记/清除本周 CD。副本名与难度（10人/25人普通/英雄等）由内置的 jx3box 副本数据自动识别，无需手动命名。出新副本识别不了时点下面「更新副本数据」联网刷新一次即可。"
-                                       Margin="0,6,0,10" TextWrapping="Wrap" Style="{StaticResource Muted}"/>
-                            <Button Command="{Binding ImportDungeonCdCommand}" Height="40" Style="{StaticResource MaterialDesignOutlinedButton}"
-                                    Content="同步本周 CD（茗伊）"/>
-                            <Button Command="{Binding UpdateDungeonDataCommand}" Height="34" Margin="0,8,0,0"
-                                    Style="{StaticResource MaterialDesignFlatButton}"
-                                    Content="更新副本数据（联网 · jx3box）"/>
-
-                            <ItemsControl ItemsSource="{Binding UnnamedDungeonMaps}" Margin="0,12,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{StaticResource PanelBrush2}" BorderBrush="{StaticResource LineBrush}"
-                                                BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,8">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{StaticResource TextStrongBrush}" FontSize="12.5"/>
-                                                <DockPanel Margin="0,8,0,0">
-                                                    <Button DockPanel.Dock="Right"
-                                                            Command="{Binding DataContext.ConfirmDungeonMapNameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            CommandParameter="{Binding}"
-                                                            Style="{StaticResource MaterialDesignFlatButton}"
-                                                            Content="确认" Margin="8,0,0,0"/>
-                                                    <ComboBox ItemsSource="{Binding DataContext.RaidNames, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                              SelectedItem="{Binding SelectedRaidName}"
-                                                              materialDesign:HintAssist.Hint="这是哪个副本？"/>
-                                                </DockPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-                    <!-- 右侧：当前 profile 全角色 CD 总览，一屏看全，不用逐个点角色。 -->
-                    <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Card}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <DockPanel Margin="0,0,0,12">
-                                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Muted}"
-                                           Text="{Binding SelectedProfile.Name, StringFormat=当前 Profile：{0}}"/>
+                                <Button DockPanel.Dock="Right" Command="{Binding ImportDungeonCdCommand}"
+                                        Style="{StaticResource MaterialDesignRaisedButton}" Height="40" Padding="18,0"
+                                        Content="同步本周 CD（茗伊插件）"/>
                                 <Button DockPanel.Dock="Right" Command="{Binding CycleProfileCdScopeCommand}"
-                                        Content="{Binding ProfileCdScopeLabel}" ToolTip="点击切换：默认（当前版本值得打的）→ 全部副本 → 只看打过的"
-                                        Style="{StaticResource MaterialDesignFlatButton}" Height="30" Margin="0,0,10,0" Padding="10,0"/>
-                                <TextBlock Text="本 Profile CD 总览" Style="{StaticResource SectionTitle}"/>
+                                        Content="{Binding ProfileCdScopeLabel}" ToolTip="点击切换：默认 → 全部副本 → 只看打过的"
+                                        Style="{StaticResource MaterialDesignFlatButton}" Height="32" Margin="0,0,12,0" Padding="10,0"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="本 Profile CD 总览" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"
+                                               Text="{Binding SelectedProfile.Name, StringFormat=当前 Profile：{0}　·　Ctrl+点击圆点可手动标记/取消}"/>
+                                </StackPanel>
                             </DockPanel>
 
-                            <!-- 矩阵：横轴=角色(列)，竖轴=副本全名(行，长了换行)。表头 + 各行共用列宽，副本多了竖着滚。 -->
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                                 <ScrollViewer.Style>
                                     <Style TargetType="ScrollViewer">
@@ -298,7 +240,7 @@
                                                                             </ItemsControl.ItemsPanel>
                                                                             <ItemsControl.ItemTemplate>
                                                                                 <DataTemplate>
-                                                                                    <Border Style="{StaticResource BossDotMini}"/>
+                                                                                    <Border Style="{StaticResource BossDotMini}" Cursor="Hand" PreviewMouseLeftButtonDown="ProfileCdDot_PreviewMouseLeftButtonDown"/>
                                                                                 </DataTemplate>
                                                                             </ItemsControl.ItemTemplate>
                                                                         </ItemsControl>
@@ -315,7 +257,7 @@
                             </ScrollViewer>
 
                             <TextBlock Grid.Row="1" VerticalAlignment="Top" Margin="2,4,0,0" TextWrapping="Wrap"
-                                       Text="当前 Profile 下还没有可显示的副本 CD。点左侧「同步本周 CD（茗伊）」导入，或手动标记击杀后显示。">
+                                       Text="当前 Profile 下还没有可显示的副本 CD。点右上角「同步本周 CD（茗伊插件）」导入；或 Ctrl+点击圆点手动标记。">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
                                         <Setter Property="Visibility" Value="Collapsed"/>

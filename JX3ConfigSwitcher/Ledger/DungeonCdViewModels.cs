@@ -54,10 +54,29 @@ public sealed class ProfileCdCharColumnViewModel
     public Brush SectBrush { get; }
 }
 
+/// <summary>矩阵里一个可 Ctrl+点击手动改的 boss 圆点：自带角色/副本/boss，点一下就能翻已打/未打。</summary>
+public sealed class ProfileCdDotViewModel
+{
+    public ProfileCdDotViewModel(string bossName, bool isCleared, string characterKey, string raidLabel, string tooltip)
+    {
+        BossName = bossName;
+        IsCleared = isCleared;
+        CharacterKey = characterKey;
+        RaidLabel = raidLabel;
+        Tooltip = tooltip;
+    }
+
+    public string BossName { get; }
+    public bool IsCleared { get; }
+    public string CharacterKey { get; }
+    public string RaidLabel { get; }
+    public string Tooltip { get; }
+}
+
 /// <summary>矩阵里的一个格子：某副本档 × 某角色的 boss 圆点。全清时给个淡底色方便一眼看谁搞定了。</summary>
 public sealed class ProfileCdCellViewModel
 {
-    public ProfileCdCellViewModel(IReadOnlyList<BossDotViewModel> dots, int clearedCount, int totalCount, string tooltip)
+    public ProfileCdCellViewModel(IReadOnlyList<ProfileCdDotViewModel> dots, int clearedCount, int totalCount, string tooltip)
     {
         Dots = dots;
         ClearedCount = clearedCount;
@@ -65,7 +84,7 @@ public sealed class ProfileCdCellViewModel
         Tooltip = tooltip;
     }
 
-    public IReadOnlyList<BossDotViewModel> Dots { get; }
+    public IReadOnlyList<ProfileCdDotViewModel> Dots { get; }
     public int ClearedCount { get; }
     public int TotalCount { get; }
     public string Tooltip { get; }
