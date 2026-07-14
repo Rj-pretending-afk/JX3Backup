@@ -1,0 +1,116 @@
+<UserControl x:Class="JX3ConfigSwitcher.Views.BackupSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             FontFamily="{DynamicResource BodyFont}"
+             Background="{DynamicResource SurfaceShellBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Profile 管理：当前 Profile 在标题栏切换，这里新建/删除（删除二级确认）。 -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Profile 管理" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,10" FontSize="12"
+                               Text="当前 Profile 在右上角标题栏切换。这里新建或删除 Profile。删除需二次确认（输入名称），角色数据不会删除、会回到未认领状态，账本历史保留。"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="新建 Profile" Style="{StaticResource PrimaryButton}" Click="NewProfile_Click"/>
+                        <Button Content="删除当前 Profile" Style="{StaticResource DangerButton}" Margin="10,0,0,0" Click="DeleteProfile_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+                <Grid Grid.Row="1" Margin="0,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左：游戏路径 / 读取 -->
+                    <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,10,0">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="游戏路径" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="读不出角色时在这里指定剑网3根目录或 userdata 目录；也可以用下面自动搜索到的结果。"
+                                           Margin="0,4,0,0" FontSize="12" Style="{StaticResource MutedText}"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Top">
+                                <Border Background="{DynamicResource InputBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="当前路径" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                                        <TextBlock Text="{Binding GamePath, Mode=OneWay}" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0"/>
+                                        <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}" FontSize="12">
+                                            <Run Text="已读取 "/><Run Text="{Binding Characters.Count, Mode=OneWay}"/><Run Text=" 个角色"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="选择目录…" Command="{Binding ChooseGamePathCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
+                                    <Button Content="自动搜索" Command="{Binding ScanGamePathsCommand}" Style="{StaticResource ToggleInactiveButton}" Margin="0,0,8,0"/>
+                                    <Button Content="↻ 重新读取角色" Command="{Binding ScanCharactersCommand}" Style="{StaticResource ToggleInactiveButton}"/>
+                                </StackPanel>
+
+                                <TextBlock Text="自动搜索到的目录" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,14,0,6"/>
+                            </StackPanel>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding ScanRoots}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                                    BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,0,0,8">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="使用"
+                                                            Command="{Binding DataContext.UseScanRootCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource ToggleInactiveButton}"
+                                                            VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 右：云同步 + 删除说明 -->
+                    <Border Grid.Column="1" Style="{StaticResource Card}" Margin="10,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="云同步目录" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="备份版本可同步到 OneDrive / Google Drive 的本地文件夹。"
+                                       Margin="0,4,0,10" FontSize="12" Style="{StaticResource MutedText}"/>
+                            <Border Background="{DynamicResource InputBrush}" CornerRadius="12" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="当前同步目录" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                                    <TextBlock Text="{Binding SyncFolder, Mode=OneWay, TargetNullValue=未设置, FallbackValue=未设置}"
+                                               TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Content="选择目录…" Command="{Binding ChooseSyncFolderCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
+
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,18,0,18"/>
+
+                            <TextBlock Text="清理" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,6,0,10" FontSize="12" Style="{StaticResource MutedText}"
+                                       Text="旧版本恢复时会在角色目录里留下大量 .bak 副本文件。点这里把它们移到系统回收站（可还原），游戏本体文件不受影响。"/>
+                            <Button Content="清理恢复残留 (.bak)" Command="{Binding CleanRestoreDebrisCommand}" HorizontalAlignment="Left"/>
+
+                            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,18,0,18"/>
+
+                            <TextBlock Text="删除角色" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12" Style="{StaticResource MutedText}"
+                                       Text="在账号列表 / 角色卡右键删除角色时，会把该角色的配置目录移到系统回收站——之后可以从 Windows 回收站还原。删除前请先关闭剑网3，否则游戏会把配置写回。"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

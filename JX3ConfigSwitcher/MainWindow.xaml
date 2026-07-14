@@ -110,14 +110,8 @@
                     <materialDesign:PackIcon Kind="WindowMinimize" Width="16" Height="16" />
                 </Button>
 
-                <!-- Profile 区（靠右，在窗口按钮左边） -->
-                <Button DockPanel.Dock="Right" Content="删除" Click="DeleteShellProfile_Click" Margin="0,6,12,6" Padding="10,0"
-                        Foreground="{DynamicResource TextSecondaryBrush}" Background="{DynamicResource ButtonSecondaryBrush}"
-                        BorderThickness="0" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
-                <Button DockPanel.Dock="Right" Content="新建" Click="CreateShellProfile_Click" Margin="0,6,6,6" Padding="10,0"
-                        Foreground="{DynamicResource TextSecondaryBrush}" Background="{DynamicResource ButtonSecondaryBrush}"
-                        BorderThickness="0" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
-                <ComboBox DockPanel.Dock="Right" x:Name="ShellProfileCombo" Width="170" Margin="0,5,6,5"
+                <!-- Profile 区（靠右，在窗口按钮左边）：只保留切换；新建/删除在「设置」页。 -->
+                <ComboBox DockPanel.Dock="Right" x:Name="ShellProfileCombo" Width="170" Margin="0,5,12,5"
                           VerticalContentAlignment="Center" DisplayMemberPath="Name"
                           SelectionChanged="ShellProfileCombo_SelectionChanged"
                           shell:WindowChrome.IsHitTestVisibleInChrome="True" />
@@ -145,9 +139,11 @@
                 </TabControl.Template>
 
                 <TabItem Header="账本"><ContentControl x:Name="LedgerHost" /></TabItem>
+                <TabItem Header="账号归属"><ContentControl x:Name="AccountHost" /></TabItem>
                 <TabItem Header="备份"><ContentControl x:Name="BackupHost" /></TabItem>
-                <TabItem Header="宏库"><ContentControl x:Name="MacroHost" /></TabItem>
+                <TabItem Header="宏"><ContentControl x:Name="MacroHost" /></TabItem>
                 <TabItem Header="截图管理"><ContentControl x:Name="ScreenshotHost" /></TabItem>
+                <TabItem Header="设置"><ContentControl x:Name="SettingsHost" /></TabItem>
             </TabControl>
         </Border>
     </Grid>

@@ -393,61 +393,7 @@
                 </Grid>
             </TabItem>
 
-<TabItem Header="账号分配">
-                <Grid Margin="0,18,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,18">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding GamePath, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="剑网3根目录或 userdata"/>
-                            <Button Grid.Column="1" Command="{Binding ChooseGamePathCommand}" Margin="12,0,0,0" Style="{StaticResource MaterialDesignOutlinedButton}" Content="选择"/>
-                            <Button Grid.Column="2" Command="{Binding AutoFindGamePathCommand}" Margin="8,0,0,0" Style="{StaticResource MaterialDesignOutlinedButton}" Content="自动找"/>
-                            <Button Grid.Column="3" Command="{Binding ScanRolesCommand}" Margin="8,0,0,0" Style="{StaticResource MaterialDesignRaisedButton}" Content="扫描"/>
-                        </Grid>
-                    </Border>
-
-                    <Border Grid.Row="1" Style="{StaticResource Card}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="角色池" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
-                            <CheckBox Content="显示已归档角色"
-                                      IsChecked="{Binding ShowArchivedRoles}"
-                                      HorizontalAlignment="Right"
-                                      Margin="0,0,0,12"/>
-                            <DataGrid Grid.Row="1" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" AutoGenerateColumns="False" IsReadOnly="True">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="账号" Binding="{Binding Account}" Width="130"/>
-                                    <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="180"/>
-                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="140"/>
-                                    <DataGridTextColumn Header="门派" Binding="{Binding Sect}" Width="90"/>
-                                    <DataGridTextColumn Header="心法" Binding="{Binding Kungfu}" Width="130"/>
-                                    <DataGridTextColumn Header="装分" Binding="{Binding EquipmentScore}" Width="80"/>
-                                    <DataGridTextColumn Header="归属 Profile" Binding="{Binding AssignedProfileName}" Width="130"/>
-                                    <DataGridCheckBoxColumn Header="归档" Binding="{Binding IsArchived}" Width="70"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                                <ComboBox Width="180" ItemsSource="{Binding Profiles}" SelectedItem="{Binding AssignmentTargetProfile}" DisplayMemberPath="Name" materialDesign:HintAssist.Hint="分配给"/>
-                                <Button Command="{Binding AssignSelectedRoleCommand}" Margin="10,0,0,0" Style="{StaticResource MaterialDesignRaisedButton}" Content="分配/改归属"/>
-                                <Button Command="{Binding ToggleArchiveSelectedRoleCommand}" Margin="10,0,0,0" Style="{StaticResource MaterialDesignOutlinedButton}" Content="归档/恢复"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </TabItem>
-        </TabControl>
+</TabControl>
 
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,18,0,0">
             <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource TextStrongBrush}"/>

@@ -41,6 +41,12 @@ public partial class MainWindow : Window
         {
             MacroHost.Content = new MacroPresetManagerView { DataContext = _backupViewModel.MacroPresetManager };
             ScreenshotHost.Content = new ScreenshotManagerView { DataContext = _backupViewModel.ScreenshotManager };
+            // 从备份视图抽出来的顶层模块：账号归属 + 设置，都用同一个备份 VM。
+            AccountHost.Content = new AccountOwnershipView { DataContext = _backupViewModel };
+            var settingsView = new BackupSettingsView { DataContext = _backupViewModel };
+            settingsView.CreateProfileRequested += CreateShellProfile_Click;
+            settingsView.DeleteProfileRequested += DeleteShellProfile_Click;
+            SettingsHost.Content = settingsView;
         }
 
         ReloadShellProfiles();
@@ -96,11 +102,20 @@ public partial class MainWindow : Window
             return;
         }
 
+        // 一级确认：Yes/No。
         var confirm = MessageBox.Show(
             $"确认删除 Profile「{profile.Name}」？\n\n角色数据不会删除，会回到未认领状态；账本历史会保留。",
             "确认删除 Profile", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes)
         {
+            return;
+        }
+
+        // 二级确认：手动输入 Profile 名称，一致才真删，防误删。
+        var typed = InputDialog.Ask("二次确认删除", $"请输入 Profile 名称以确认删除：{profile.Name}", "");
+        if (!string.Equals(typed?.Trim(), profile.Name, StringComparison.Ordinal))
+        {
+            MessageBox.Show("名称不一致，已取消删除。", "取消删除", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
