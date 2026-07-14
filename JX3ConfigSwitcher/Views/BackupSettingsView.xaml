@@ -4,6 +4,14 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              FontFamily="{DynamicResource BodyFont}"
              Background="{DynamicResource SurfaceShellBrush}">
+    <UserControl.Resources>
+        <!-- 内联的隐式控件样式：只在本视图生效，BasedOn 能沿元素树解析到 App 里的 MaterialDesign。 -->
+        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/></Style>
+        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}"/>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
         <Grid>
             <Grid.RowDefinitions>
@@ -21,6 +29,13 @@
                         <Button Content="新建 Profile" Style="{StaticResource PrimaryButton}" Click="NewProfile_Click"/>
                         <Button Content="删除当前 Profile" Style="{StaticResource DangerButton}" Margin="10,0,0,0" Click="DeleteProfile_Click"/>
                     </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,16,0,14"/>
+
+                    <TextBlock Text="门派配色" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,10" FontSize="12"
+                               Text="给当前 Profile 选一个门派色，整个界面跟着换肤（标题栏、按钮、强调色）。默认衍天。"/>
+                    <ComboBox x:Name="SectCombo" Width="220" HorizontalAlignment="Left" DisplayMemberPath="Name"/>
                 </StackPanel>
             </Border>
                 <Grid Grid.Row="1" Margin="0,0,0,0">

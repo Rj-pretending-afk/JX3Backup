@@ -27,28 +27,8 @@
         <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
 
-    <!-- 控件底样式：接 MaterialDesign，前景走门派色令牌。 -->
-    <Style TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-    </Style>
-    <Style TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-    </Style>
-    <Style TargetType="CheckBox" BasedOn="{StaticResource MaterialDesignCheckBox}">
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-    </Style>
-    <Style TargetType="DataGrid" BasedOn="{StaticResource MaterialDesignDataGrid}">
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-        <Setter Property="Background" Value="{DynamicResource SurfaceGrooveBrush}"/>
-        <Setter Property="RowBackground" Value="{DynamicResource SurfaceGrooveBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-        <Setter Property="HeadersVisibility" Value="Column"/>
-        <Setter Property="GridLinesVisibility" Value="None"/>
-    </Style>
-
-    <!-- 默认按钮 = 次要（描边）；PrimaryButton = 门派色实心；DangerButton = 危险；ToggleInactiveButton = 浅底。 -->
-    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}"/>
-
+    <!-- 只放【带 key】的样式。隐式控件样式(ComboBox/Button/DataGrid…)不放这里——放这里会全局覆盖，
+         改在账号归属/设置视图里内联(内联的 BasedOn 能沿元素树解析到 MaterialDesign)。 -->
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>

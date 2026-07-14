@@ -23,7 +23,9 @@ public partial class MainWindow : Window
     private readonly BackupView? _backupView;
     private readonly ViewModels.MainViewModel? _backupViewModel;
     private readonly LedgerViewModel? _ledgerViewModel;
+    private BackupSettingsView? _settingsView;
     private bool _isLoadingProfile;
+    private bool _syncingSectCombo;
 
     public MainWindow()
     {
@@ -43,10 +45,12 @@ public partial class MainWindow : Window
             ScreenshotHost.Content = new ScreenshotManagerView { DataContext = _backupViewModel.ScreenshotManager };
             // 从备份视图抽出来的顶层模块：账号归属 + 设置，都用同一个备份 VM。
             AccountHost.Content = new AccountOwnershipView { DataContext = _backupViewModel };
-            var settingsView = new BackupSettingsView { DataContext = _backupViewModel };
-            settingsView.CreateProfileRequested += CreateShellProfile_Click;
-            settingsView.DeleteProfileRequested += DeleteShellProfile_Click;
-            SettingsHost.Content = settingsView;
+            _settingsView = new BackupSettingsView { DataContext = _backupViewModel };
+            _settingsView.CreateProfileRequested += CreateShellProfile_Click;
+            _settingsView.DeleteProfileRequested += DeleteShellProfile_Click;
+            _settingsView.SectSelector.ItemsSource = MenpaiPalette.All;
+            _settingsView.SectSelector.SelectionChanged += SectCombo_SelectionChanged;
+            SettingsHost.Content = _settingsView;
         }
 
         ReloadShellProfiles();
@@ -145,10 +149,34 @@ public partial class MainWindow : Window
         _backupViewModel?.ReloadProfilesFromHost(selected?.Name);
 
         var menpai = selected is null
-            ? MenpaiPalette.All[0]
+            ? MenpaiPalette.Default
             : MenpaiPalette.Resolve(selected.SectName)
               ?? MenpaiPalette.All.FirstOrDefault(item => string.Equals(item.Hex, selected.AccentHex, StringComparison.OrdinalIgnoreCase))
-              ?? MenpaiPalette.All[0];
+              ?? MenpaiPalette.Default;
+
+        // 设置页的门派配色下拉框跟随当前 Profile（_syncingSectCombo 防止这次程序设值回环触发换肤）。
+        if (_settingsView is not null)
+        {
+            _syncingSectCombo = true;
+            _settingsView.SectSelector.SelectedItem = menpai;
+            _syncingSectCombo = false;
+        }
+
+        ApplyProfileTheme(menpai);
+    }
+
+    /// <summary>在「设置」页选门派色：写进当前 Profile 主题并整窗换肤。</summary>
+    private void SectCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingProfile
+            || _syncingSectCombo
+            || _settingsView?.SectSelector.SelectedItem is not Menpai menpai
+            || ShellProfileCombo.SelectedItem is not ShellProfileRecord profile)
+        {
+            return;
+        }
+
+        _profileStore.UpdateProfileTheme(profile.Id, menpai.Name, menpai.Hex);
         ApplyProfileTheme(menpai);
     }
 

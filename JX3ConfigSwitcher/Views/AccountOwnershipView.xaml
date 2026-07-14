@@ -4,6 +4,25 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              FontFamily="{DynamicResource BodyFont}"
              Background="{DynamicResource SurfaceShellBrush}">
+    <UserControl.Resources>
+        <!-- 内联的隐式控件样式：只在本视图生效，BasedOn 能沿元素树解析到 App 里的 MaterialDesign。 -->
+        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/></Style>
+        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}"/>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource MaterialDesignCheckBox}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style TargetType="DataGrid" BasedOn="{StaticResource MaterialDesignDataGrid}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceGrooveBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource SurfaceGrooveBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+        </Style>
+    </UserControl.Resources>
     <Border Padding="18">
                 <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>

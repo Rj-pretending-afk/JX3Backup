@@ -15,6 +15,9 @@ public partial class BackupSettingsView : UserControl
         InitializeComponent();
     }
 
+    /// <summary>门派配色下拉框，交给主壳接管（填门派列表、跟随当前 Profile、选择后换肤）。</summary>
+    public ComboBox SectSelector => SectCombo;
+
     private void NewProfile_Click(object sender, RoutedEventArgs e) => CreateProfileRequested?.Invoke(this, e);
     private void DeleteProfile_Click(object sender, RoutedEventArgs e) => DeleteProfileRequested?.Invoke(this, e);
 }

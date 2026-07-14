@@ -48,6 +48,9 @@ public static class MenpaiPalette
         new("段氏", "#BFC6CE"),
     };
 
+    /// <summary>默认门派色：衍天宗（没设置门派/新 Profile 时用它）。</summary>
+    public static Menpai Default => All.FirstOrDefault(menpai => menpai.Name == "衍天宗") ?? All[0];
+
     /// <summary>
     /// 把角色的门派名解析成对应的门派色。容忍长短写法（游戏里可能是"凌雪"或"凌雪阁"），先精确匹配，
     /// 再前缀/包含匹配，都不中返回 null（调用方自己给个中性回退色）。
