@@ -1279,7 +1279,7 @@ public sealed partial class MainViewModel : ObservableObject
             var profile = SelectedProfile!;
             await Task.Run(() =>
             {
-                _backupService.CreateAutoSnapshot(profile, target, $"{sourceLabel} 覆盖前自动快照");
+                _backupService.CreateAutoSnapshot(profile, target, $"{sourceLabel} → {target.CharacterName}（覆盖前）");
                 _backupService.RestoreBackup(backup.PackagePath, target, modules);
             });
             SelectedCharacter = target;
@@ -1351,7 +1351,7 @@ public sealed partial class MainViewModel : ObservableObject
                 modules,
                 sectTag,
                 targetFamily.Color,
-                $"角色保存到门派预设：{source.DisplayName} -> {targetFamily.Name}"));
+                $"{source.CharacterName} → {targetFamily.Name}（角色存为门派预设）"));
 
             SelectedCharacter = source;
             StatusMessage = $"已保存 {source.CharacterName} 到 {targetFamily.Name} 预设。";
