@@ -6,6 +6,25 @@ using System.Windows.Media;
 
 namespace JX3ConfigSwitcher.Views;
 
+/// <summary>取路径末尾一段（角色 userdata 路径的最后一层通常就是角色名），用于回滚历史里标出这条快照是哪个角色的。</summary>
+public sealed class PathTailConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var path = value as string;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return string.Empty;
+        }
+
+        var name = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+        return string.IsNullOrWhiteSpace(name) ? path : name;
+    }
+
+    public object ConvertBack(object value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 /// <summary>
 /// 门派卡"动态布局"用：MultiBinding 两个值（Border 自己的 ActualWidth / ActualHeight），
 /// 按宽高比判断这张卡此刻是横版还是竖版，返回对应布局那一半的 Visibility。

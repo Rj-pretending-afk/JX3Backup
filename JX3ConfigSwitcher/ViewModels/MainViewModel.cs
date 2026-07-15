@@ -755,14 +755,21 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RollbackSelectedSnapshot()
     {
-        if (SelectedProfile is null || SelectedCharacter is null || SelectedRollbackBackup is null)
+        if (SelectedProfile is null || SelectedRollbackBackup is null)
         {
-            MessageBox.Show("请选择目标角色和一个覆盖前快照。", "无法回滚", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("请选择一个覆盖前快照。", "无法回滚", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         var snapshot = SelectedRollbackBackup;
-        var target = SelectedCharacter;
+        // 回滚到这条快照自己的角色（列表是全角色的，不看当前选中）；用角色池里 SourcePath 对得上的那份。
+        var target = Characters.FirstOrDefault(character => SamePath(character.CharacterPath, snapshot.SourcePath));
+        if (target is null)
+        {
+            MessageBox.Show("这条快照对应的角色不在当前角色池，请先在「设置」里扫描角色。",
+                "无法回滚", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         var confirm = MessageBox.Show(
             $"将把角色回滚到这个快照：\n\n角色：{target.DisplayName}\n快照：{snapshot.CreatedAt:g}\n说明：{snapshot.Note}\n\n回滚前会再创建一个当前状态快照，便于撤销本次回滚。继续？",
             "确认回滚",
@@ -803,19 +810,21 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void RollbackSelectedSectPreset()
     {
-        if (SelectedProfile is null || SelectedSlot is null || SelectedSectRollbackBackup is null)
+        if (SelectedProfile is null || SelectedSectRollbackBackup is null)
         {
-            MessageBox.Show("请选择一个门派预设和历史版本。", "无法回滚门派预设", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        if (SectCatalog.FindFamilyBySlotNumber(SelectedSlot.Number) is null)
-        {
-            MessageBox.Show("当前选中的不是门派预设槽。", "无法回滚门派预设", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("请选择一个门派预设历史版本。", "无法回滚门派预设", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         var snapshot = SelectedSectRollbackBackup;
+        // 回滚到这条历史版本自己所属的门派预设槽（列表是全部预设的，不看当前选中）。
+        var slotNumber = snapshot.SlotNumber;
+        if (SectCatalog.FindFamilyBySlotNumber(slotNumber) is null)
+        {
+            MessageBox.Show("这条历史版本不是门派预设槽。", "无法回滚门派预设", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (!File.Exists(snapshot.PackagePath))
         {
             MessageBox.Show("这个历史版本的备份包已经不存在。", "无法回滚门派预设", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -823,7 +832,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var confirm = MessageBox.Show(
-            $"将把当前门派预设恢复为这个历史版本：\n\n预设：Slot {SelectedSlot.NumberText} / {SelectedSlot.Name}\n版本：{snapshot.CreatedAt:g}\n说明：{snapshot.Note}\n\n会复制旧备份包并写成新的最新版本，原历史仍保留。继续？",
+            $"将把门派预设 Slot {slotNumber} 恢复为这个历史版本：\n\n版本：{snapshot.CreatedAt:g}\n说明：{snapshot.Note}\n\n会复制旧备份包并写成新的最新版本，原历史仍保留。继续？",
             "确认回滚门派预设",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -835,15 +844,15 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(_paths.BackupDirectory);
-            var fileName = $"sect-rollback-p{SelectedProfile.Id}-s{SelectedSlot.Number}-{DateTime.UtcNow:yyyyMMddHHmmssfff}.zip";
+            var fileName = $"sect-rollback-p{SelectedProfile.Id}-s{slotNumber}-{DateTime.UtcNow:yyyyMMddHHmmssfff}.zip";
             var destination = Path.Combine(_paths.BackupDirectory, fileName);
             File.Copy(snapshot.PackagePath, destination, overwrite: false);
 
             var record = new BackupVersionRecord(
                 0,
                 SelectedProfile.Id,
-                SelectedSlot.Number,
-                SelectedSlot.Kind,
+                slotNumber,
+                snapshot.Kind,
                 destination,
                 snapshot.SourcePath,
                 $"门派预设回滚到 {snapshot.CreatedAt:g}",
@@ -851,10 +860,10 @@ public sealed partial class MainViewModel : ObservableObject
                 snapshot.ContainsDump,
                 DateTime.Now);
             _repository.AddBackupVersion(record);
-            _repository.PruneBackupVersions(SelectedProfile.Id, SelectedSlot.Number, 10);
-            _repository.AddLog("Info", $"门派预设回滚：Slot {SelectedSlot.NumberText} -> {snapshot.CreatedAt:g}");
+            _repository.PruneBackupVersions(SelectedProfile.Id, slotNumber, 10);
+            _repository.AddLog("Info", $"门派预设回滚：Slot {slotNumber} -> {snapshot.CreatedAt:g}");
 
-            StatusMessage = $"已回滚门派预设 Slot {SelectedSlot.NumberText}。";
+            StatusMessage = $"已回滚门派预设 Slot {slotNumber}。";
             RefreshRecentBackups();
             RefreshCoverSources();
             RefreshLogs();
@@ -1891,18 +1900,19 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshRollbackBackups()
     {
         RollbackBackups.Clear();
-        var characterPath = SelectedCharacter?.CharacterPath;
-        if (SelectedProfile is null || string.IsNullOrWhiteSpace(characterPath))
+        if (SelectedProfile is null)
         {
             SelectedRollbackBackup = null;
             RefreshSectRollbackBackups();
             return;
         }
 
+        // 回滚历史是全局的：列出当前 profile 下所有角色的覆盖前自动快照（不只当前角色），最近 25 个。
         foreach (var backup in _repository
-                     .GetRecentBackups(SelectedProfile.Id, 200)
-                     .Where(backup => backup.Kind == SaveKind.AutoSnapshot && SamePath(backup.SourcePath, characterPath))
-                     .Take(5))
+                     .GetRecentBackups(SelectedProfile.Id, 500)
+                     .Where(backup => backup.Kind == SaveKind.AutoSnapshot)
+                     .OrderByDescending(backup => backup.CreatedAt)
+                     .Take(25))
         {
             RollbackBackups.Add(backup);
         }
@@ -1914,21 +1924,18 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshSectRollbackBackups()
     {
         SectRollbackBackups.Clear();
-        if (SelectedProfile is null || SelectedSlot is null || !SelectedSlot.HasData)
+        if (SelectedProfile is null)
         {
             SelectedSectRollbackBackup = null;
             return;
         }
 
-        if (SectCatalog.FindFamilyBySlotNumber(SelectedSlot.Number) is null)
-        {
-            SelectedSectRollbackBackup = null;
-            return;
-        }
-
+        // 全局：列出所有门派预设槽的历史版本（不只当前选中的槽），最近 10 个。
         foreach (var backup in _repository
-                     .GetRecentBackups(SelectedProfile.Id, 300)
-                     .Where(backup => backup.SlotNumber == SelectedSlot.Number && backup.Kind != SaveKind.AutoSnapshot)
+                     .GetRecentBackups(SelectedProfile.Id, 500)
+                     .Where(backup => backup.Kind != SaveKind.AutoSnapshot
+                         && SectCatalog.FindFamilyBySlotNumber(backup.SlotNumber) is not null)
+                     .OrderByDescending(backup => backup.CreatedAt)
                      .Take(10))
         {
             SectRollbackBackups.Add(backup);

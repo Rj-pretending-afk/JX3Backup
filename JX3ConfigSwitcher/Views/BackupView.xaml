@@ -32,6 +32,7 @@
         <local:AlphaBrushConverter x:Key="AlphaBrushConverter"/>
         <local:SectWashBrushConverter x:Key="SectWashBrushConverter"/>
         <local:CardAspectVisibilityConverter x:Key="CardAspectVisibilityConverter"/>
+        <local:PathTailConverter x:Key="PathTailConverter"/>
 
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -1098,9 +1099,16 @@
                                                             BorderBrush="{DynamicResource LineBrush}"
                                                             BorderThickness="1">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:MM-dd HH:mm}}"
-                                                                       Foreground="{DynamicResource AccentBrush}"
-                                                                       FontWeight="Bold"/>
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right"
+                                                                           Text="{Binding SourcePath, Converter={StaticResource PathTailConverter}}"
+                                                                           Foreground="{DynamicResource TextBrush}"
+                                                                           FontWeight="SemiBold" FontSize="12"
+                                                                           TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                                                                <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:MM-dd HH:mm}}"
+                                                                           Foreground="{DynamicResource AccentBrush}"
+                                                                           FontWeight="Bold"/>
+                                                            </DockPanel>
                                                             <TextBlock Text="{Binding Note}"
                                                                        Foreground="{DynamicResource MutedBrush}"
                                                                        FontSize="11"
@@ -1162,9 +1170,16 @@
                                                             BorderBrush="{DynamicResource LineBrush}"
                                                             BorderThickness="1">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:MM-dd HH:mm}}"
-                                                                       Foreground="{DynamicResource AccentBrush}"
-                                                                       FontWeight="Bold"/>
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right"
+                                                                           Text="{Binding SourcePath, Converter={StaticResource PathTailConverter}}"
+                                                                           Foreground="{DynamicResource TextBrush}"
+                                                                           FontWeight="SemiBold" FontSize="12"
+                                                                           TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                                                                <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:MM-dd HH:mm}}"
+                                                                           Foreground="{DynamicResource AccentBrush}"
+                                                                           FontWeight="Bold"/>
+                                                            </DockPanel>
                                                             <TextBlock Text="{Binding Note}"
                                                                        Foreground="{DynamicResource MutedBrush}"
                                                                        FontSize="11"
