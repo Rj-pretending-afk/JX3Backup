@@ -1044,7 +1044,17 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
+                            
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="回滚历史">
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="回滚历史" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock Text="角色配置 / 门派预设的最近备份（各保留 10 个）。选一条即可回滚；回滚前会自动快照当前状态、可再回滚。" Style="{StaticResource MutedText}" Margin="0,4,0,12"/>
+                        <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="12"/>
@@ -1065,7 +1075,7 @@
                                             <TextBlock Text="角色回滚"
                                                        Style="{StaticResource SectionTitle}"
                                                        DockPanel.Dock="Left"/>
-                                            <TextBlock Text="最近 5 个"
+                                            <TextBlock Text="最近 10 个"
                                                        HorizontalAlignment="Right"
                                                        Foreground="{DynamicResource MutedBrush}"
                                                        FontSize="12"/>
@@ -1074,8 +1084,8 @@
                                                  ItemsSource="{Binding RollbackBackups}"
                                                  SelectedItem="{Binding SelectedRollbackBackup}"
                                                  Margin="0,8,0,10"
-                                                 MinHeight="92"
-                                                 MaxHeight="150"
+                                                 MinHeight="140"
+                                                 MaxHeight="360"
                                                  Background="Transparent"
                                                  BorderThickness="0"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -1138,8 +1148,8 @@
                                                  ItemsSource="{Binding SectRollbackBackups}"
                                                  SelectedItem="{Binding SelectedSectRollbackBackup}"
                                                  Margin="0,8,0,10"
-                                                 MinHeight="92"
-                                                 MaxHeight="150"
+                                                 MinHeight="140"
+                                                 MaxHeight="360"
                                                  Background="Transparent"
                                                  BorderThickness="0"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -1178,9 +1188,8 @@
                                     </Grid>
                                 </Border>
                             </Grid>
-                        </Grid>
-                    </Border>
-                </Grid>
+                    </StackPanel>
+                </Border>
             </TabItem>
             <TabItem Header="备份 / 历史" Visibility="Collapsed">
                 <Grid Margin="0,14,0,0">

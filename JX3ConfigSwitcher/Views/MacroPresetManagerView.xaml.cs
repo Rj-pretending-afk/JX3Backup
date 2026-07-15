@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using JX3ConfigSwitcher.Services;
@@ -19,6 +18,7 @@ public partial class MacroPresetManagerView : UserControl
     public MacroPresetManagerView()
     {
         InitializeComponent();
+        Loaded += (_, _) => UpdateMacroSyntaxPreview(MacroCommandTextBox?.Text ?? string.Empty);
         DataContextChanged += (_, _) =>
         {
             if (_viewModel is not null)
@@ -73,124 +73,23 @@ public partial class MacroPresetManagerView : UserControl
         return parent as ScrollViewer;
     }
 
-    // ===== 宏编辑器：编辑框里实时着色 + 字数计数器跟随光标 =====
-    private bool _macroEditorSyncing;
-
-    /// <summary>切换到某个宏进入编辑时，把它的命令载入编辑框（着色，光标放末尾）。</summary>
-    private void MacroEditor_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private void MacroCommandTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (MacroEditor.DataContext is MacroEditorEntryViewModel vm)
+        if (sender is TextBox textBox)
         {
-            HighlightMacroEditor(vm.Command ?? string.Empty, null);
-            UpdateCaretCounter();
+            UpdateMacroSyntaxPreview(textBox.Text);
         }
     }
 
-    private void MacroEditor_TextChanged(object sender, TextChangedEventArgs e)
+    private void UpdateMacroSyntaxPreview(string text)
     {
-        if (_macroEditorSyncing)
+        if (MacroSyntaxPreview is null)
         {
             return;
         }
 
-        var caret = GetMacroCaretOffset();
-        var text = GetMacroEditorText();
-        if (MacroEditor.DataContext is MacroEditorEntryViewModel vm)
-        {
-            vm.Command = text;
-        }
-
-        HighlightMacroEditor(text, caret);
-        UpdateCaretCounter();
-    }
-
-    private void MacroEditor_SelectionChanged(object sender, RoutedEventArgs e) => UpdateCaretCounter();
-
-    /// <summary>用现有的语法着色规则重建编辑框内容；重建后按字符偏移把光标放回原处。</summary>
-    private void HighlightMacroEditor(string text, int? caretOffset)
-    {
-        _macroEditorSyncing = true;
-        try
-        {
-            var foreground = TryFindResource("TextBrush") as Brush ?? Brushes.White;
-            var document = MacroSyntaxHighlighter.BuildDocument(text, foreground);
-            document.PagePadding = new Thickness(0);
-            foreach (var block in document.Blocks)
-            {
-                block.Margin = new Thickness(0);
-            }
-
-            MacroEditor.Document = document;
-            MacroEditor.CaretPosition = caretOffset is int offset
-                ? GetMacroPointerAtOffset(offset)
-                : MacroEditor.Document.ContentEnd;
-        }
-        finally
-        {
-            _macroEditorSyncing = false;
-        }
-    }
-
-    private string GetMacroEditorText()
-    {
-        var text = new TextRange(MacroEditor.Document.ContentStart, MacroEditor.Document.ContentEnd).Text;
-        // RichTextBox 文档尾部会带一个换行，去掉一个，避免每次编辑都多出空行。
-        if (text.EndsWith("\r\n", System.StringComparison.Ordinal))
-        {
-            return text[..^2];
-        }
-
-        return text.EndsWith("\n", System.StringComparison.Ordinal) ? text[..^1] : text;
-    }
-
-    private int GetMacroCaretOffset() =>
-        new TextRange(MacroEditor.Document.ContentStart, MacroEditor.CaretPosition).Text.Length;
-
-    private System.Windows.Documents.TextPointer GetMacroPointerAtOffset(int offset)
-    {
-        var pos = MacroEditor.Document.ContentStart;
-        while (pos is not null)
-        {
-            if (new TextRange(MacroEditor.Document.ContentStart, pos).Text.Length >= offset)
-            {
-                return pos;
-            }
-
-            var next = pos.GetNextInsertionPosition(LogicalDirection.Forward);
-            if (next is null)
-            {
-                break;
-            }
-
-            pos = next;
-        }
-
-        return MacroEditor.Document.ContentEnd;
-    }
-
-    private void UpdateCaretCounter()
-    {
-        if (MacroEditor.DataContext is not MacroEditorEntryViewModel vm)
-        {
-            CaretCounter.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        CaretCounterText.Text = $"{vm.CommandLength}/{MacroEditorEntryViewModel.CommandMaxLength}";
-        CaretCounterText.Foreground = vm.IsCommandOverLimit
-            ? TryFindResource("DangerBrush") as Brush ?? Brushes.OrangeRed
-            : TryFindResource("MutedBrush") as Brush ?? Brushes.Gray;
-
-        var rect = MacroEditor.CaretPosition.GetCharacterRect(LogicalDirection.Forward);
-        if (rect.IsEmpty)
-        {
-            CaretCounter.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        Canvas.SetLeft(CaretCounter, rect.Right + 4);
-        Canvas.SetTop(CaretCounter, rect.Bottom + 2);
-        CaretCounter.Visibility = Visibility.Visible;
+        var foreground = TryFindResource("TextBrush") as Brush ?? Brushes.White;
+        MacroSyntaxPreview.Document = MacroSyntaxHighlighter.BuildDocument(text, foreground);
     }
 
     /// <summary>宏库列表 ListBox.SelectionChanged（SelectionMode=Extended，支持 Ctrl/Shift 多选）：

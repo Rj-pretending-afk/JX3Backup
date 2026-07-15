@@ -29,8 +29,8 @@ public sealed class ConfigClassifier
             new(ConfigModule.Macros, "宏", "高风险：覆盖宏（custom.dat 及其插件数据）", includeHighRisk, true),
             new(ConfigModule.ActionButtons, "技能/动作按钮", "高风险：ActionBar 技能摆放（合并写入）", includeHighRisk, true),
             new(ConfigModule.FullDump, "完整 dump", "高风险：完整 userpreferences，内含界面/按键/动作栏", includeHighRisk, true),
-            new(ConfigModule.MingYiPlugin, "茗伊插件配置", "interface/my#data 各账户 config（不含缓存/聊天记录）", false, false),
-            new(ConfigModule.JianXinPlugin, "剑心插件配置", "interface/JX#DATA 整个目录", false, false)
+            new(ConfigModule.MingYiPlugin, "茗伊插件配置", "interface/my#data 各账户 config（不含缓存/聊天记录）", true, false),
+            new(ConfigModule.JianXinPlugin, "剑心插件配置", "interface/JX#DATA 整个目录", true, false)
         };
     }
 

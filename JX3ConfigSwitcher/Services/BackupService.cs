@@ -17,7 +17,7 @@ public sealed class BackupService
 {
     private const string SkillPlacementEntryPath = "special/skill-placement.json";
     private const string MacroEntryPath = "special/macros.json";
-    private const int CharacterRollbackKeep = 5;
+    private const int CharacterRollbackKeep = 10;
     private const int SectRollbackKeep = 10;
 
     private readonly PortablePaths _paths;
