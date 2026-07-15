@@ -807,20 +807,8 @@ public sealed partial class LedgerViewModel : ObservableObject
                 .ToList();
         }
 
-        // 全部：有进度的赛季 + 最新真实资料片(跳过 level=999)，免得把 9 个资料片全铺成噪音。
-        var newestSeason = _dungeonCatalog.Seasons.FirstOrDefault(season => season.Order < 900)?.Name
-            ?? _dungeonCatalog.Seasons.FirstOrDefault()?.Name;
-        var columns = new List<DungeonRaidMode>();
-        foreach (var season in _dungeonCatalog.Seasons)
-        {
-            var seasonHasProgress = season.TeamRaids.Any(raid => progressedLabels.Contains(raid.Label));
-            if (seasonHasProgress || string.Equals(season.Name, newestSeason, StringComparison.Ordinal))
-            {
-                columns.AddRange(season.TeamRaids);
-            }
-        }
-
-        return columns;
+        // 全部：所有赛季/资料片的团队副本全列出来（越新的赛季排越前），包括没进度的老赛季。
+        return _dungeonCatalog.Seasons.SelectMany(season => season.TeamRaids).ToList();
     }
 
     private static bool RoleHasProgressInRaids(

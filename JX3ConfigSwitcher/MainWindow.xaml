@@ -111,7 +111,8 @@
                 </Button>
 
                 <!-- Profile 区（靠右，在窗口按钮左边）：只保留切换；新建/删除在「设置」页。 -->
-                <ComboBox DockPanel.Dock="Right" x:Name="ShellProfileCombo" Width="170" Margin="0,5,12,5"
+                <ComboBox DockPanel.Dock="Right" x:Name="ShellProfileCombo" Width="170" Height="26"
+                          VerticalAlignment="Center" Margin="0,0,12,0"
                           VerticalContentAlignment="Center" DisplayMemberPath="Name"
                           SelectionChanged="ShellProfileCombo_SelectionChanged"
                           shell:WindowChrome.IsHitTestVisibleInChrome="True" />

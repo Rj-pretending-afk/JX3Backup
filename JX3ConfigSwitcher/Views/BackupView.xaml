@@ -446,7 +446,7 @@
              设计的卡片全部撑开、内部列表不再滚动（表现为账号多了滚不到底、滚轮被列表吞掉）。
              直接让 TabControl 吃 Row0=* 的窗口高度，各标签页内部的 ScrollViewer/ListBox 自行滚动。 -->
         <TabControl Grid.Row="0" Margin="0,0,0,12">
-            <TabItem Header="门派 / 账号">
+            <TabItem Header="门派预设">
                 <Grid Margin="0,14,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
