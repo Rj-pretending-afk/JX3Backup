@@ -18,7 +18,6 @@
         <SolidColorBrush x:Key="GlassInputBrush" Color="#80101824"/>
         <SolidColorBrush x:Key="GlassInputHoverBrush" Color="#A91A2636"/>
         <SolidColorBrush x:Key="GlassBorderBrush" Color="#66DCE7FF"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#7CC7FF"/>
 
         <Style TargetType="Button">
             <Setter Property="Foreground" Value="#F8FBFF"/>
@@ -54,7 +53,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource GlassBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
@@ -127,8 +126,9 @@
                         Click="Cancel_Click"/>
                 <Button Content="确定"
                         Width="96"
-                        Background="#CC2F80ED"
-                        BorderBrush="#AA9FD7FF"
+                        Foreground="{DynamicResource AccentTextBrush}"
+                        Background="{DynamicResource AccentBrush}"
+                        BorderBrush="{DynamicResource AccentBrush}"
                         Click="Ok_Click"/>
             </StackPanel>
         </Grid>

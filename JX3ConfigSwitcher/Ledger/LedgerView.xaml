@@ -4,17 +4,10 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              FontFamily="Microsoft YaHei UI">
     <UserControl.Resources>
-        <SolidColorBrush x:Key="PanelBrush" Color="#1A232D"/>
-        <SolidColorBrush x:Key="PanelBrush2" Color="#151D26"/>
-        <SolidColorBrush x:Key="TextStrongBrush" Color="#F4FAFF"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#A7B7C7"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#2F4658"/>
-        <SolidColorBrush x:Key="DotReadyBrush" Color="#D9F7FF"/>
-        <SolidColorBrush x:Key="DotClearedBrush" Color="#334858"/>
 
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="14"/>
             <Setter Property="Padding" Value="18"/>
@@ -26,30 +19,30 @@
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextStrongBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="FontSize" Value="22"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
 
         <Style x:Key="Muted" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
 
         <Style TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
-            <Setter Property="Foreground" Value="{StaticResource TextStrongBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
 
         <Style TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
-            <Setter Property="Foreground" Value="{StaticResource TextStrongBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
 
         <Style TargetType="DataGrid" BasedOn="{StaticResource MaterialDesignDataGrid}">
-            <Setter Property="Foreground" Value="{StaticResource TextStrongBrush}"/>
-            <Setter Property="Background" Value="{StaticResource PanelBrush2}"/>
-            <Setter Property="RowBackground" Value="{StaticResource PanelBrush2}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceGrooveBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource SurfaceGrooveBrush}"/>
             <Setter Property="AlternatingRowBackground" Value="#25232A"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="GridLinesVisibility" Value="None"/>
         </Style>
@@ -66,8 +59,8 @@
             <Setter Property="ToolTip" Value="{Binding Tooltip}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCleared}" Value="True">
-                    <Setter Property="Background" Value="{StaticResource DotReadyBrush}"/>
-                    <Setter Property="BorderBrush" Value="#8BE8FF"/>
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -84,8 +77,8 @@
             <Setter Property="ToolTip" Value="{Binding Tooltip}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCleared}" Value="True">
-                    <Setter Property="Background" Value="{StaticResource DotReadyBrush}"/>
-                    <Setter Property="BorderBrush" Value="#8BE8FF"/>
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -95,8 +88,8 @@
             <Setter Property="Height" Value="18"/>
             <Setter Property="Margin" Value="0,0,8,8"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Background" Value="{StaticResource DotReadyBrush}"/>
-            <Setter Property="BorderBrush" Value="#8BE8FF"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ToolTip" Value="{Binding Tooltip}"/>
@@ -119,7 +112,7 @@
                                 <Setter TargetName="Root" Property="BorderBrush" Value="#FFFFFF"/>
                             </Trigger>
                             <DataTrigger Binding="{Binding IsCleared}" Value="True">
-                                <Setter Property="Background" Value="{StaticResource DotClearedBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                                 <Setter Property="BorderBrush" Value="#4D6476"/>
                                 <Setter TargetName="Root" Property="Opacity" Value="0.62"/>
                             </DataTrigger>
@@ -139,7 +132,7 @@
 
         <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,18">
             <StackPanel>
-                <TextBlock Text="团本账本" FontSize="32" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                <TextBlock Text="团本账本" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <TextBlock Text="账号角色分配、Boss CD、收入支出、记账。角色先在「账号分配」里扫描进池，再分配给任意 profile。"
                            Margin="0,6,0,0" Style="{StaticResource Muted}"/>
             </StackPanel>
@@ -180,7 +173,7 @@
                                 </ScrollViewer.Style>
                                 <StackPanel>
                                     <!-- 表头行：左上角格 + 每个角色一列。 -->
-                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6" Margin="0,0,0,4">
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6" Margin="0,0,0,4">
                                         <StackPanel Orientation="Horizontal">
                                             <Border Width="176">
                                                 <TextBlock Text="副本 ＼ 角色" VerticalAlignment="Bottom" Style="{StaticResource Muted}" FontSize="12"/>
@@ -194,10 +187,10 @@
                                                         <Border Width="92">
                                                             <StackPanel VerticalAlignment="Bottom">
                                                                 <TextBlock Text="{Binding CharacterName}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                                           FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextStrongBrush}"/>
+                                                                           FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource AccentBrush}"/>
                                                                 <!-- 服务器在左、门派在右；门派用门派色染色。 -->
                                                                 <TextBlock HorizontalAlignment="Center" FontSize="10.5" TextTrimming="CharacterEllipsis">
-                                                                    <Run Text="{Binding Server, Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}"/><Run Text=" " /><Run Text="{Binding Sect, Mode=OneWay}" Foreground="{Binding SectBrush}" FontWeight="SemiBold"/>
+                                                                    <Run Text="{Binding Server, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}"/><Run Text=" " /><Run Text="{Binding Sect, Mode=OneWay}" Foreground="{Binding SectBrush}" FontWeight="SemiBold"/>
                                                                 </TextBlock>
                                                             </StackPanel>
                                                         </Border>
@@ -211,11 +204,11 @@
                                     <ItemsControl ItemsSource="{Binding ProfileCdRaidRows}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,6,0,4">
+                                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,6,0,4">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="176" VerticalAlignment="Center" Padding="0,0,10,0">
                                                             <TextBlock Text="{Binding FullName}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13"
-                                                                       Foreground="{StaticResource TextStrongBrush}"/>
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                         </Border>
                                                         <ItemsControl ItemsSource="{Binding Cells}">
                                                             <ItemsControl.ItemsPanel>
@@ -229,7 +222,7 @@
                                                                                 <Setter Property="Background" Value="Transparent"/>
                                                                                 <Style.Triggers>
                                                                                     <DataTrigger Binding="{Binding AllCleared}" Value="True">
-                                                                                        <Setter Property="Background" Value="#16323F"/>
+                                                                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                                                                                     </DataTrigger>
                                                                                 </Style.Triggers>
                                                                             </Style>
@@ -347,31 +340,31 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <TextBlock Text="收入" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Income, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                                <TextBlock Text="{Binding Overview.Income, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <TextBlock Text="支出" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Expense, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                                <TextBlock Text="{Binding Overview.Expense, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <TextBlock Text="净收入" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Net, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                                <TextBlock Text="{Binding Overview.Net, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <TextBlock Text="掉落" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.RareDropCount}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                                <TextBlock Text="{Binding Overview.RareDropCount}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="高频副本" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.TopRaid}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextStrongBrush}"/>
+                                <TextBlock Text="{Binding Overview.TopRaid}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                     </UniformGrid>
@@ -396,7 +389,7 @@
 </TabControl>
 
         <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12" Margin="0,18,0,0">
-            <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource TextStrongBrush}"/>
+            <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextPrimaryBrush}"/>
         </Border>
     </Grid>
 </UserControl>

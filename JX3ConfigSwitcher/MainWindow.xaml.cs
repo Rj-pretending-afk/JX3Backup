@@ -61,6 +61,20 @@ public partial class MainWindow : Window
                 : PackIconKind.WindowMaximize;
     }
 
+    /// <summary>切到「账本」标签时重读一遍角色/CD——刚在账号归属里分配完角色，回账本能立刻刷出来。</summary>
+    private void ModuleTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, ModuleTabs))
+        {
+            return;
+        }
+
+        if (ModuleTabs.SelectedItem is TabItem { Header: "账本" })
+        {
+            _ledgerViewModel?.ReloadProfiles((ShellProfileCombo.SelectedItem as ShellProfileRecord)?.Id);
+        }
+    }
+
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void Maximize_Click(object sender, RoutedEventArgs e) =>
