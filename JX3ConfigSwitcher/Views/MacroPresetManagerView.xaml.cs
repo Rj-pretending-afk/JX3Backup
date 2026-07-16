@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using JX3ConfigSwitcher.Services;
 using JX3ConfigSwitcher.ViewModels;
 
@@ -18,7 +20,12 @@ public partial class MacroPresetManagerView : UserControl
     public MacroPresetManagerView()
     {
         InitializeComponent();
-        Loaded += (_, _) => UpdateMacroSyntaxPreview(MacroCommandTextBox?.Text ?? string.Empty);
+        _macroRecolorTimer = new DispatcherTimer { Interval = System.TimeSpan.FromMilliseconds(140) };
+        _macroRecolorTimer.Tick += (_, _) =>
+        {
+            _macroRecolorTimer!.Stop();
+            RecolorMacroEditor();
+        };
         DataContextChanged += (_, _) =>
         {
             if (_viewModel is not null)
@@ -73,23 +80,153 @@ public partial class MacroPresetManagerView : UserControl
         return parent as ScrollViewer;
     }
 
-    private void MacroCommandTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    // ===== 宏编辑器：编辑框里实时着色 + 字数计数器跟随光标 =====
+    // 稳定做法：打字时只同步文本+移动计数器，着色用防抖定时器在停顿后重建文档（不在 TextChanged 里改
+    // Document，避免重入崩溃）；重建后按字符偏移把光标放回原处（带硬上限，绝不死循环卡死）。
+    private readonly DispatcherTimer _macroRecolorTimer;
+    private bool _macroSyncing;
+
+    private void MacroEditor_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (sender is TextBox textBox)
+        if (MacroEditor.DataContext is MacroEditorEntryViewModel vm)
         {
-            UpdateMacroSyntaxPreview(textBox.Text);
+            _macroSyncing = true;
+            try
+            {
+                MacroEditor.Document = BuildMacroDocument(vm.Command ?? string.Empty);
+                MacroEditor.CaretPosition = MacroEditor.Document.ContentEnd;
+            }
+            finally
+            {
+                _macroSyncing = false;
+            }
+
+            UpdateCaretCounter();
         }
     }
 
-    private void UpdateMacroSyntaxPreview(string text)
+    private void MacroEditor_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (MacroSyntaxPreview is null)
+        if (_macroSyncing)
         {
             return;
         }
 
+        if (MacroEditor.DataContext is MacroEditorEntryViewModel vm)
+        {
+            vm.Command = GetMacroPlainText();
+        }
+
+        UpdateCaretCounter();
+        _macroRecolorTimer.Stop();
+        _macroRecolorTimer.Start();
+    }
+
+    private void MacroEditor_SelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_macroSyncing)
+        {
+            UpdateCaretCounter();
+        }
+    }
+
+    private void RecolorMacroEditor()
+    {
+        if (_macroSyncing)
+        {
+            return;
+        }
+
+        var caret = GetCaretCharOffset();
+        var text = GetMacroPlainText();
+        _macroSyncing = true;
+        try
+        {
+            MacroEditor.Document = BuildMacroDocument(text);
+            SetCaretCharOffset(caret);
+        }
+        finally
+        {
+            _macroSyncing = false;
+        }
+
+        UpdateCaretCounter();
+    }
+
+    private FlowDocument BuildMacroDocument(string text)
+    {
         var foreground = TryFindResource("TextBrush") as Brush ?? Brushes.White;
-        MacroSyntaxPreview.Document = MacroSyntaxHighlighter.BuildDocument(text, foreground);
+        var document = MacroSyntaxHighlighter.BuildDocument(text, foreground);
+        document.PagePadding = new Thickness(0);
+        foreach (var block in document.Blocks)
+        {
+            block.Margin = new Thickness(0);
+        }
+
+        return document;
+    }
+
+    private string GetMacroPlainText()
+    {
+        var text = new TextRange(MacroEditor.Document.ContentStart, MacroEditor.Document.ContentEnd).Text;
+        if (text.EndsWith("\r\n", System.StringComparison.Ordinal))
+        {
+            return text[..^2];
+        }
+
+        return text.EndsWith("\n", System.StringComparison.Ordinal) ? text[..^1] : text;
+    }
+
+    private int GetCaretCharOffset() =>
+        new TextRange(MacroEditor.Document.ContentStart, MacroEditor.CaretPosition).Text.Length;
+
+    private void SetCaretCharOffset(int target)
+    {
+        var document = MacroEditor.Document;
+        var pointer = document.ContentStart;
+        var guard = 0;
+        while (pointer is not null && guard++ < 10000)
+        {
+            if (new TextRange(document.ContentStart, pointer).Text.Length >= target)
+            {
+                break;
+            }
+
+            var next = pointer.GetNextInsertionPosition(LogicalDirection.Forward);
+            if (next is null || next.CompareTo(pointer) == 0)
+            {
+                break;
+            }
+
+            pointer = next;
+        }
+
+        MacroEditor.CaretPosition = pointer ?? document.ContentEnd;
+    }
+
+    private void UpdateCaretCounter()
+    {
+        if (MacroEditor.DataContext is not MacroEditorEntryViewModel vm)
+        {
+            CaretCounter.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        CaretCounterText.Text = $"{vm.CommandLength}/{MacroEditorEntryViewModel.CommandMaxLength}";
+        CaretCounterText.Foreground = vm.IsCommandOverLimit
+            ? TryFindResource("DangerBrush") as Brush ?? Brushes.OrangeRed
+            : TryFindResource("MutedBrush") as Brush ?? Brushes.Gray;
+
+        var rect = MacroEditor.CaretPosition.GetCharacterRect(LogicalDirection.Forward);
+        if (rect.IsEmpty)
+        {
+            CaretCounter.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Canvas.SetLeft(CaretCounter, rect.Right + 4);
+        Canvas.SetTop(CaretCounter, rect.Bottom + 2);
+        CaretCounter.Visibility = Visibility.Visible;
     }
 
     /// <summary>宏库列表 ListBox.SelectionChanged（SelectionMode=Extended，支持 Ctrl/Shift 多选）：

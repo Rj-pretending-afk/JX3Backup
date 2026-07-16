@@ -6,6 +6,26 @@ using System.Windows.Media;
 
 namespace JX3ConfigSwitcher.Views;
 
+/// <summary>把可用宽度向下取整成"整数张卡"的宽度（卡宽由 ConverterParameter 传入），配合 HorizontalAlignment=Center
+/// 让 WrapPanel 里的固定宽度卡片按当前宽度能放几列就放几列、并整体居中（不会右边留一条空、看着偏左）。</summary>
+public sealed class WrapCenterWidthConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not double available || available <= 0
+            || !double.TryParse(parameter as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var tile) || tile <= 0)
+        {
+            return double.NaN;
+        }
+
+        var columns = Math.Max(1, (int)(available / tile));
+        return columns * tile;
+    }
+
+    public object ConvertBack(object value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 /// <summary>取路径末尾一段（角色 userdata 路径的最后一层通常就是角色名），用于回滚历史里标出这条快照是哪个角色的。</summary>
 public sealed class PathTailConverter : IValueConverter
 {

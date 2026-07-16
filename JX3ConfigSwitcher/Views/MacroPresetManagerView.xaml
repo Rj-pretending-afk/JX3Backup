@@ -12,6 +12,7 @@
 
         <local:AlphaBrushConverter x:Key="AlphaBrushConverter"/>
         <local:CardAspectVisibilityConverter x:Key="CardAspectVisibilityConverter"/>
+        <local:WrapCenterWidthConverter x:Key="WrapCenterWidthConverter"/>
 
         <Style x:Key="MacroCard" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource MacroSurfaceBrush}"/>
@@ -781,46 +782,33 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="3" DataContext="{Binding EditorEntry}" Margin="0,12,0,0">
-                                <TextBlock Text="宏命令" Foreground="{DynamicResource MutedBrush}"/>
-                                <TextBlock Text="{Binding CommandLengthText}"
-                                           FontSize="12"
-                                           FontWeight="SemiBold"
-                                           HorizontalAlignment="Right">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsCommandOverLimit}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBox x:Name="MacroCommandTextBox"
-                                         Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}"
-                                         TextChanged="MacroCommandTextBox_TextChanged"
-                                         AcceptsReturn="True"
-                                         AcceptsTab="True"
-                                         TextWrapping="Wrap"
-                                         VerticalScrollBarVisibility="Auto"
-                                         HorizontalScrollBarVisibility="Auto"
-                                         FontFamily="Consolas"
-                                         FontSize="13"
-                                         MinHeight="170"
-                                         Margin="0,5,0,0"/>
-                                <TextBlock Text="语法预览" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,5"/>
-                                <RichTextBox x:Name="MacroSyntaxPreview"
-                                             IsReadOnly="True"
-                                             BorderThickness="1"
-                                             Background="{StaticResource MacroInsetBrush}"
-                                             BorderBrush="{StaticResource MacroLineBrush}"
-                                             Foreground="{DynamicResource TextBrush}"
-                                             FontFamily="Consolas"
-                                             FontSize="13"
-                                             MinHeight="86"
-                                             VerticalScrollBarVisibility="Auto"
-                                             HorizontalScrollBarVisibility="Disabled"/>
+                                <TextBlock Text="宏命令（编辑框里实时着色 · 任意字符算 1 字 · 最多 128）" Foreground="{DynamicResource MutedBrush}"/>
+                                <!-- 编辑框本身实时着色（不再单独放语法预览）；字数计数器浮在光标右下角。 -->
+                                <Grid Margin="0,5,0,0">
+                                    <RichTextBox x:Name="MacroEditor"
+                                                 TextChanged="MacroEditor_TextChanged"
+                                                 SelectionChanged="MacroEditor_SelectionChanged"
+                                                 DataContextChanged="MacroEditor_DataContextChanged"
+                                                 AcceptsReturn="True"
+                                                 AcceptsTab="True"
+                                                 Padding="8,6"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 HorizontalScrollBarVisibility="Auto"
+                                                 Background="{StaticResource MacroInsetBrush}"
+                                                 BorderBrush="{StaticResource MacroLineBrush}"
+                                                 Foreground="{DynamicResource TextBrush}"
+                                                 FontFamily="Consolas"
+                                                 FontSize="13"
+                                                 MinHeight="220"/>
+                                    <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                                        <Border x:Name="CaretCounter" Visibility="Collapsed"
+                                                Background="#E6101820" BorderBrush="{DynamicResource LineBrush}"
+                                                BorderThickness="1" CornerRadius="6" Padding="6,1">
+                                            <TextBlock x:Name="CaretCounterText" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource MutedBrush}"/>
+                                        </Border>
+                                    </Canvas>
+                                </Grid>
                             </StackPanel>
                             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                                 <TextBlock Text="{Binding MacroEditorStatus}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -832,30 +820,15 @@
             </TabItem>
 
             <TabItem Header="宏规则">
-                <Grid Margin="0,14,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <Border Style="{StaticResource MacroCard}" Margin="0,0,0,12">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="剑三宏规则速查" Style="{DynamicResource SectionTitle}"/>
-                                <TextBlock Text="这里放高频规则和安全边界；完整命令细节以本地 PDF 手册为准。"
-                                           Style="{DynamicResource MutedText}" Margin="0,4,0,0"/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="打开完整 PDF" Command="{Binding OpenMacroManualCommand}" Style="{DynamicResource PrimaryButton}" VerticalAlignment="Center"/>
-                        </Grid>
-                    </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding MacroRules}">
+                <!-- 只留规则卡；卡片按当前宽度能放几列放几列、整体居中(WrapCenterWidthConverter)。 -->
+                <ScrollViewer x:Name="MacroRulesScroll" Margin="0,14,0,0"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding MacroRules}"
+                                  HorizontalAlignment="Center"
+                                  MaxWidth="{Binding ViewportWidth, ElementName=MacroRulesScroll, Converter={StaticResource WrapCenterWidthConverter}, ConverterParameter=352}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <WrapPanel/>
+                                    <WrapPanel HorizontalAlignment="Center"/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -873,8 +846,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
 
