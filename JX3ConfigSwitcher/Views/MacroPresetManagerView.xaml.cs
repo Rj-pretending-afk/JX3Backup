@@ -73,15 +73,67 @@ public partial class MacroPresetManagerView : UserControl
         return parent as ScrollViewer;
     }
 
-    // ===== 宏编辑器 =====
-    // 编辑框保持普通 TextBox：输入法(中文候选)/撤销/光标全走系统原生，代码绝不在打字时改它的内容
-    // ——之前把它换成"边打边重建富文本"就是这样把 IME 组字打断、变成打不了字的。
-    // 着色放在下面只读的语法预览里实时跟随；计数器只读光标位置、浮在光标右下角。
+    // ===== 宏编辑器：编辑框内实时着色，且输入法绝对安全 =====
+    // 上色不靠改 TextBox 内容（改内容会打断中文组字＝之前"打不了字"的病根），而是让 TextBox 文字透明、
+    // 背后叠一层同字体同排版的彩色文本层 MacroHighlightLayer。代码只重建这层，永不碰 TextBox。
+    // 唯一风险：文字透明时看不见输入法正在组的拼音串——所以监听组字事件，组字期间把 TextBox 文字临时
+    // 恢复可见、隐藏彩色层，组字提交后再切回。就算这套事件在某些输入法下没触发，退化结果也只是"暂时
+    // 没上色"，绝不会"看不见正在打的字"。
+    private bool _macroComposing;
+
+    private void MacroCommandTextBox_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox textBox || textBox.Tag is not null)
+        {
+            return;
+        }
+
+        textBox.Tag = "wired";
+        // handledEventsToo=true：即便 TextBox 内部把这些事件标记 Handled，我们仍要收到，才能可靠切换组字态。
+        textBox.AddHandler(TextCompositionManager.PreviewTextInputStartEvent,
+            new TextCompositionEventHandler(MacroComposition_Start), true);
+        textBox.AddHandler(TextCompositionManager.PreviewTextInputEvent,
+            new TextCompositionEventHandler(MacroComposition_End), true);
+        UpdateMacroHighlight(textBox.Text);
+        UpdateCaretCounter();
+    }
+
+    private void MacroComposition_Start(object sender, TextCompositionEventArgs e)
+    {
+        _macroComposing = true;
+        SetMacroEditorTyping(true);
+    }
+
+    private void MacroComposition_End(object sender, TextCompositionEventArgs e)
+    {
+        _macroComposing = false;
+        SetMacroEditorTyping(false);
+        if (MacroCommandTextBox is not null)
+        {
+            UpdateMacroHighlight(MacroCommandTextBox.Text);
+        }
+    }
+
+    /// <summary>true=正在打字/组字：TextBox 文字恢复可见、彩色层隐藏；false=空闲：文字透明、彩色层显示。</summary>
+    private void SetMacroEditorTyping(bool typing)
+    {
+        if (MacroCommandTextBox is null || MacroHighlightLayer is null)
+        {
+            return;
+        }
+
+        MacroCommandTextBox.Foreground = typing
+            ? TryFindResource("TextBrush") as Brush ?? Brushes.White
+            : Brushes.Transparent;
+        MacroHighlightLayer.Visibility = typing ? Visibility.Hidden : Visibility.Visible;
+    }
+
     private void MacroCommandTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (sender is TextBox textBox)
+        // 组字进行中不重建彩色层（此刻它本来就是隐藏的，原文字可见）；组字提交时由 MacroComposition_End 收尾重建。
+        if (!_macroComposing && sender is TextBox textBox)
         {
-            UpdateMacroSyntaxPreview(textBox.Text);
+            UpdateMacroHighlight(textBox.Text);
         }
 
         UpdateCaretCounter();
@@ -89,15 +141,28 @@ public partial class MacroPresetManagerView : UserControl
 
     private void MacroCommandTextBox_SelectionChanged(object sender, RoutedEventArgs e) => UpdateCaretCounter();
 
-    private void UpdateMacroSyntaxPreview(string text)
+    /// <summary>用同一套着色规则把彩色文本填进背后的 TextBlock；只动这层，TextBox 完全不受影响。</summary>
+    private void UpdateMacroHighlight(string? text)
     {
-        if (MacroSyntaxPreview is null)
+        if (MacroHighlightLayer is null)
         {
             return;
         }
 
-        var foreground = TryFindResource("TextBrush") as Brush ?? Brushes.White;
-        MacroSyntaxPreview.Document = MacroSyntaxHighlighter.BuildDocument(text, foreground);
+        MacroHighlightLayer.Inlines.Clear();
+        var lines = MacroSyntaxHighlighter.SplitLines(text).ToList();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (i > 0)
+            {
+                MacroHighlightLayer.Inlines.Add(new LineBreak());
+            }
+
+            foreach (var inline in MacroSyntaxHighlighter.Highlight(lines[i]))
+            {
+                MacroHighlightLayer.Inlines.Add(inline);
+            }
+        }
     }
 
     /// <summary>字数计数器跟着打字光标走：只读 TextBox 的光标矩形，不碰文本，输入法不受影响。</summary>

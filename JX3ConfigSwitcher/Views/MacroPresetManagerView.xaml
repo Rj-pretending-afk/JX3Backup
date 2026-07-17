@@ -783,42 +783,51 @@
 
                             <StackPanel Grid.Row="3" DataContext="{Binding EditorEntry}" Margin="0,12,0,0">
                                 <TextBlock Text="宏命令（任意字符算 1 字 · 最多 128）" Foreground="{DynamicResource MutedBrush}"/>
-                                <!-- 编辑用普通 TextBox：输入法(中文)/撤销/光标全部按系统原生走，绝不被着色打断。
-                                     字数计数器浮在打字光标右下角（只读光标位置，不动文本）。着色见下面的语法预览。 -->
-                                <Grid Margin="0,5,0,0">
-                                    <TextBox x:Name="MacroCommandTextBox"
-                                             Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}"
-                                             TextChanged="MacroCommandTextBox_TextChanged"
-                                             SelectionChanged="MacroCommandTextBox_SelectionChanged"
-                                             AcceptsReturn="True"
-                                             AcceptsTab="True"
-                                             TextWrapping="Wrap"
-                                             VerticalScrollBarVisibility="Auto"
-                                             HorizontalScrollBarVisibility="Auto"
-                                             FontFamily="Consolas"
-                                             FontSize="13"
-                                             MinHeight="170"/>
-                                    <Canvas IsHitTestVisible="False" ClipToBounds="True">
-                                        <Border x:Name="CaretCounter" Visibility="Collapsed"
-                                                Background="#E6101820" BorderBrush="{DynamicResource LineBrush}"
-                                                BorderThickness="1" CornerRadius="6" Padding="6,1">
-                                            <TextBlock x:Name="CaretCounterText" FontSize="11" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource MutedBrush}"/>
-                                        </Border>
-                                    </Canvas>
-                                </Grid>
-                                <TextBlock Text="语法预览（实时跟随上面的输入）" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,5"/>
-                                <RichTextBox x:Name="MacroSyntaxPreview"
-                                             IsReadOnly="True"
-                                             BorderThickness="1"
-                                             Background="{StaticResource MacroInsetBrush}"
-                                             BorderBrush="{StaticResource MacroLineBrush}"
-                                             Foreground="{DynamicResource TextBrush}"
-                                             FontFamily="Consolas"
-                                             FontSize="13"
-                                             MinHeight="86"
-                                             VerticalScrollBarVisibility="Auto"
-                                             HorizontalScrollBarVisibility="Disabled"/>
+                                <!-- 编辑框内实时着色：TextBox 文字设为透明、光标(CaretBrush)保留，正后方叠一层
+                                     字体/字号/内边距/换行完全一致的彩色文本层(MacroHighlightLayer)，两者同在一个
+                                     ScrollViewer 里、TextBox 关掉自身滚动、随内容自增高，所以天然同步滚动、同步换行，
+                                     无需手动对齐偏移。中文输入法组字期间(见后台事件)临时把 TextBox 文字恢复可见、
+                                     隐藏彩色层——保证任何时候都能看到正在打的字；组字提交后再切回透明并重建彩色层。
+                                     最坏情况(组字事件没触发)也只是"暂时没上色"，绝不会变成"打不了字"。 -->
+                                <Border Margin="0,5,0,0" BorderThickness="1" CornerRadius="6"
+                                        Background="{StaticResource MacroInsetBrush}" BorderBrush="{StaticResource MacroLineBrush}">
+                                    <ScrollViewer x:Name="MacroEditorScroll" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled" MaxHeight="260">
+                                        <Grid>
+                                            <TextBlock x:Name="MacroHighlightLayer" IsHitTestVisible="False"
+                                                       Padding="8" TextWrapping="Wrap" Background="Transparent"
+                                                       FontFamily="Consolas" FontSize="13"/>
+                                            <TextBox x:Name="MacroCommandTextBox"
+                                                     Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}"
+                                                     Loaded="MacroCommandTextBox_Loaded"
+                                                     TextChanged="MacroCommandTextBox_TextChanged"
+                                                     SelectionChanged="MacroCommandTextBox_SelectionChanged"
+                                                     AcceptsReturn="True"
+                                                     AcceptsTab="True"
+                                                     TextWrapping="Wrap"
+                                                     Padding="8"
+                                                     BorderThickness="0"
+                                                     Background="Transparent"
+                                                     Foreground="Transparent"
+                                                     CaretBrush="{DynamicResource TextBrush}"
+                                                     SelectionBrush="{DynamicResource AccentBrush}"
+                                                     SelectionTextBrush="Transparent"
+                                                     VerticalScrollBarVisibility="Disabled"
+                                                     HorizontalScrollBarVisibility="Disabled"
+                                                     FontFamily="Consolas"
+                                                     FontSize="13"
+                                                     MinHeight="170"/>
+                                            <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                                                <Border x:Name="CaretCounter" Visibility="Collapsed"
+                                                        Background="#E6101820" BorderBrush="{DynamicResource LineBrush}"
+                                                        BorderThickness="1" CornerRadius="6" Padding="6,1">
+                                                    <TextBlock x:Name="CaretCounterText" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource MutedBrush}"/>
+                                                </Border>
+                                            </Canvas>
+                                        </Grid>
+                                    </ScrollViewer>
+                                </Border>
                             </StackPanel>
                             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                                 <TextBlock Text="{Binding MacroEditorStatus}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
