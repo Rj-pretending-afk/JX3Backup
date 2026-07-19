@@ -442,7 +442,7 @@
                                                 <DataTemplate>
                                                     <Border Width="94" Height="58" Margin="0,0,6,6" Padding="7"
                                                             Background="{StaticResource MacroInsetBrush}"
-                                                            BorderBrush="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x59}"
+                                                            BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                             BorderThickness="1" CornerRadius="12">
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding Name}" Foreground="{Binding ReadableColor}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
@@ -492,14 +492,15 @@
                                             </ListBox.ItemsPanel>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Width="152" Height="72" Margin="0,0,6,6" Padding="9"
+                                                    <Border Width="152" Height="90" Margin="0,0,6,6" Padding="9"
                                                             Background="{StaticResource MacroInsetBrush}"
-                                                            BorderBrush="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x59}"
+                                                            BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                             BorderThickness="1" CornerRadius="12">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding CharacterName}" Foreground="{Binding Color}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding CharacterName}" Foreground="{Binding ReadableColor}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Text="{Binding Server}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Text="{Binding SectTag}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding EquipmentText}" Foreground="{DynamicResource SubtleBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
                                                         </StackPanel>
                                                     </Border>
                                                 </DataTemplate>
@@ -596,7 +597,7 @@
                                             <DataTemplate>
                                                 <Border Width="94" Height="58" Margin="0,0,6,6" Padding="7"
                                                         Background="{StaticResource MacroInsetBrush}"
-                                                        BorderBrush="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x59}"
+                                                        BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                         BorderThickness="1" CornerRadius="12">
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Name}" Foreground="{Binding ReadableColor}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
@@ -640,17 +641,18 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Width="168" Height="76" Margin="0,0,8,8" Padding="10" CornerRadius="12"
+                                                <Border Width="168" Height="92" Margin="0,0,8,8" Padding="10" CornerRadius="12"
                                                         Background="{StaticResource MacroInsetBrush}"
-                                                        BorderBrush="{Binding Color, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x59}"
+                                                        BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                         BorderThickness="1"
                                                         AllowDrop="True"
                                                         DragEnter="ApplyRoleCard_DragEnter" DragOver="ApplyRoleCard_DragOver"
                                                         DragLeave="ApplyRoleCard_DragLeave" Drop="ApplyRoleCard_Drop">
                                                     <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding CharacterName}" Foreground="{Binding Color}" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding CharacterName}" Foreground="{Binding ReadableColor}" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Text="{Binding Server}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Text="{Binding SectTag}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding EquipmentText}" Foreground="{DynamicResource SubtleBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>

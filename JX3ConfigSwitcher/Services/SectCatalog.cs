@@ -263,12 +263,17 @@ public static class SectCatalog
         return Families.FirstOrDefault(family => value.Contains(family.Name, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>门派没扫出来时的中性回退：显示"未知门派"灰色，而不是硬套第一个门派(天策)。
+    /// 之前套 Families[0] 会让"没扫到门派"的角色一律显示成天策红，看不出到底是真天策还是没扫到——
+    /// 这就是用户看到"一堆天策"的原因。门派/心法/装分都来自茗伊插件数据，没装茗伊或没数据的角色扫不到。</summary>
+    public static readonly SectFamily Unknown = new("未知门派", "#8A9099", "?");
+
     public static SectFamily GetFamilyForCharacter(string? sect, string? kungfu, string? sectTag)
     {
         return FindFamily(sect)
             ?? FindFamily(kungfu)
             ?? FindFamily(sectTag)
-            ?? Families[0];
+            ?? Unknown;
     }
 
     public static SectFamily? FindFamilyBySlotNumber(int slotNumber)

@@ -261,6 +261,10 @@ public sealed partial class CharacterDashboardCardViewModel : ObservableObject
     public string Server => Character.Server;
     public string SectTag => string.IsNullOrWhiteSpace(Character.SectTag) ? Family.Name : Character.SectTag;
     public string Color => Family.Color;
+
+    /// <summary>门派对比色：近黑门派(苍云)抬亮到看得清、仍保留门派身份；卡片文字/描边用它，
+    /// 这样门派视角下苍云卡不再是一团黑。见 <see cref="SectFamily.ReadableColor"/>。</summary>
+    public string ReadableColor => Family.ReadableColor;
     public string ContrastText => Family.ContrastText;
     public string Glyph => Family.Glyph;
     public string IconPathData => SectIconStore.GetPathData(Family.Name);
