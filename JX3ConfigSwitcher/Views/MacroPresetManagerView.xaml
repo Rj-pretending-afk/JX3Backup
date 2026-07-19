@@ -364,7 +364,7 @@
                                                     <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14"
                                                                Foreground="{Binding SectColor}" TextTrimming="CharacterEllipsis"/>
                                                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                                        <Border Background="{Binding SectColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x26}"
+                                                        <Border Background="{Binding SectAccentColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x26}"
                                                                 CornerRadius="7" Padding="7,2">
                                                             <TextBlock Text="{Binding SectDisplay}" FontSize="10.5" Foreground="{Binding SectColor}"/>
                                                         </Border>
@@ -547,7 +547,7 @@
                                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="13.5"
                                                            Foreground="{Binding SectColor}" TextTrimming="CharacterEllipsis"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                    <Border Background="{Binding SectColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x26}"
+                                                    <Border Background="{Binding SectAccentColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x26}"
                                                             CornerRadius="6" Padding="6,1">
                                                         <TextBlock Text="{Binding SectDisplay}" FontSize="10" Foreground="{Binding SectColor}"/>
                                                     </Border>

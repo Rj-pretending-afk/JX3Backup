@@ -38,16 +38,27 @@ public sealed record SectFamily(string Name, string Color, string Glyph)
 {
     public string ContrastText => SectOption.DefaultContrastText(Color);
 
-    /// <summary>门派卡文字/图标取色（IMPLEMENTATION_SPEC.md §3.1 "深色门派可读性规则"）：
-    /// 相对亮度 &lt; 0.32 的墨色门派（如苍云）用浅灰 #C7CDD6，否则用门派本色。
-    /// 跟 <see cref="ContrastText"/>（黑/白文字对比度判断，用途不同）不是一回事，不要混用。</summary>
-    public string ReadableColor => IsDark(Color) ? "#C7CDD6" : Color;
+    /// <summary>门派卡文字/图标取色 = 门派本色的"对比色"版本：保持色相/饱和度、只把亮度抬到深色背景上够看清
+    /// 的下限（<see cref="SectColorScheme.Readable"/>）。这样近黑门派（苍云）变成看得见的蓝灰、仍保留门派身份，
+    /// 凌雪阁则保持血红——不再像旧的一刀切灰 #C7CDD6 那样把凌雪阁的红抹成灰白。
+    /// 跟 <see cref="ContrastText"/>（判断该配黑字还是白字，用途不同）不是一回事，不要混用。</summary>
+    public string ReadableColor => SectColorScheme.Readable(Color);
+}
 
-    private static bool IsDark(string hex)
+/// <summary>门派"对比色"配色：把任意门派色转成在深色卡片背景上一定看得清的版本。
+/// 做法是保持色相与饱和度、只在亮度不足时抬到下限（HSL 的 L 提到 <see cref="LightnessFloor"/>），
+/// 因此既修好"近黑门派看不见"（苍云 #1E212A），也不会把本就是深色但有色相的门派（凌雪阁血红 #C01A2E）
+/// 错当成"太暗"抹成灰白。所有门派统一走这套，就是用户要的"门派色 + 对比色"。</summary>
+public static class SectColorScheme
+{
+    // 深色卡片背景（约 #26262A）上，文字/描边够清晰的亮度下限。低于它就把 L 抬上来。
+    private const double LightnessFloor = 0.56;
+
+    public static string Readable(string? hex)
     {
         if (string.IsNullOrWhiteSpace(hex) || hex.Length < 7 || hex[0] != '#')
         {
-            return false;
+            return "#C7CDD6";
         }
 
         try
@@ -55,13 +66,96 @@ public sealed record SectFamily(string Name, string Color, string Glyph)
             var r = Convert.ToInt32(hex.Substring(1, 2), 16) / 255.0;
             var g = Convert.ToInt32(hex.Substring(3, 2), 16) / 255.0;
             var b = Convert.ToInt32(hex.Substring(5, 2), 16) / 255.0;
-            var luminance = (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
-            return luminance < 0.32;
+            RgbToHsl(r, g, b, out var h, out var s, out var l);
+            if (l >= LightnessFloor)
+            {
+                return hex;
+            }
+
+            HslToRgb(h, s, LightnessFloor, out var nr, out var ng, out var nb);
+            return $"#{ToByte(nr):X2}{ToByte(ng):X2}{ToByte(nb):X2}";
         }
         catch
         {
-            return false;
+            return "#C7CDD6";
         }
+    }
+
+    private static byte ToByte(double v) => (byte)Math.Round(Math.Clamp(v, 0, 1) * 255);
+
+    private static void RgbToHsl(double r, double g, double b, out double h, out double s, out double l)
+    {
+        var max = Math.Max(r, Math.Max(g, b));
+        var min = Math.Min(r, Math.Min(g, b));
+        l = (max + min) / 2;
+        if (Math.Abs(max - min) < 1e-9)
+        {
+            h = 0;
+            s = 0;
+            return;
+        }
+
+        var d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        if (Math.Abs(max - r) < 1e-9)
+        {
+            h = ((g - b) / d) + (g < b ? 6 : 0);
+        }
+        else if (Math.Abs(max - g) < 1e-9)
+        {
+            h = ((b - r) / d) + 2;
+        }
+        else
+        {
+            h = ((r - g) / d) + 4;
+        }
+
+        h /= 6;
+    }
+
+    private static void HslToRgb(double h, double s, double l, out double r, out double g, out double b)
+    {
+        if (s <= 0)
+        {
+            r = g = b = l;
+            return;
+        }
+
+        var q = l < 0.5 ? l * (1 + s) : l + s - (l * s);
+        var p = (2 * l) - q;
+        r = HueToRgb(p, q, h + (1.0 / 3));
+        g = HueToRgb(p, q, h);
+        b = HueToRgb(p, q, h - (1.0 / 3));
+    }
+
+    private static double HueToRgb(double p, double q, double t)
+    {
+        if (t < 0)
+        {
+            t += 1;
+        }
+
+        if (t > 1)
+        {
+            t -= 1;
+        }
+
+        if (t < 1.0 / 6)
+        {
+            return p + ((q - p) * 6 * t);
+        }
+
+        if (t < 1.0 / 2)
+        {
+            return q;
+        }
+
+        if (t < 2.0 / 3)
+        {
+            return p + ((q - p) * ((2.0 / 3) - t) * 6);
+        }
+
+        return p;
     }
 }
 

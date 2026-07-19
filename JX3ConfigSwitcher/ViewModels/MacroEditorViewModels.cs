@@ -74,7 +74,25 @@ public sealed class MacroBankItemViewModel
 
     public string Name => Item.Name;
     public string SectDisplay => string.IsNullOrWhiteSpace(Item.SectTag) ? "通用" : Item.SectTag!;
-    public string SectColor => string.IsNullOrWhiteSpace(Item.SectColor) ? "#9B9B96" : Item.SectColor!;
+
+    /// <summary>门派本色（身份色）：优先用条目存的色；没存就按门派名从门派表补回来（修好凌雪阁等
+    /// 早期导入时没写色的宏——不再回退成灰白）。通用宏用中性灰。</summary>
+    public string SectAccentColor
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Item.SectColor))
+            {
+                return Item.SectColor!;
+            }
+
+            return Services.SectCatalog.FindFamily(Item.SectTag)?.Color ?? "#9B9B96";
+        }
+    }
+
+    /// <summary>卡片上文字/描边实际用的"对比色"：门派本色抬亮到深色背景上看得清的版本。
+    /// 苍云等近黑门派因此可见，凌雪阁保持血红。跟主题色无关——每个门派的宏跟自己的门派色走。</summary>
+    public string SectColor => Services.SectColorScheme.Readable(SectAccentColor);
 
     public string CommandPreview
     {
