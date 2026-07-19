@@ -13,6 +13,7 @@
         <local:AlphaBrushConverter x:Key="AlphaBrushConverter"/>
         <local:CardAspectVisibilityConverter x:Key="CardAspectVisibilityConverter"/>
         <local:WrapCenterWidthConverter x:Key="WrapCenterWidthConverter"/>
+        <local:SectWashBrushConverter x:Key="SectWashBrushConverter"/>
 
         <Style x:Key="MacroCard" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource MacroSurfaceBrush}"/>
@@ -441,7 +442,7 @@
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Width="94" Height="58" Margin="0,0,6,6" Padding="7"
-                                                            Background="{StaticResource MacroInsetBrush}"
+                                                            Background="{Binding ReadableColor, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.16}"
                                                             BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                             BorderThickness="1" CornerRadius="12">
                                                         <StackPanel>
@@ -493,7 +494,7 @@
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Width="152" Height="90" Margin="0,0,6,6" Padding="9"
-                                                            Background="{StaticResource MacroInsetBrush}"
+                                                            Background="{Binding ReadableColor, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.12}"
                                                             BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                             BorderThickness="1" CornerRadius="12">
                                                         <StackPanel>
@@ -596,7 +597,7 @@
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <Border Width="94" Height="58" Margin="0,0,6,6" Padding="7"
-                                                        Background="{StaticResource MacroInsetBrush}"
+                                                        Background="{Binding ReadableColor, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.16}"
                                                         BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                         BorderThickness="1" CornerRadius="12">
                                                     <StackPanel>
@@ -642,7 +643,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Border Width="168" Height="92" Margin="0,0,8,8" Padding="10" CornerRadius="12"
-                                                        Background="{StaticResource MacroInsetBrush}"
+                                                        Background="{Binding ReadableColor, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.12}"
                                                         BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
                                                         BorderThickness="1"
                                                         AllowDrop="True"

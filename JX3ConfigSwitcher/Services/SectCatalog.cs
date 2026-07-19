@@ -52,7 +52,8 @@ public sealed record SectFamily(string Name, string Color, string Glyph)
 public static class SectColorScheme
 {
     // 深色卡片背景（约 #26262A）上，文字/描边够清晰的亮度下限。低于它就把 L 抬上来。
-    private const double LightnessFloor = 0.56;
+    // 0.62：苍云等近黑门派的字要在深卡上一眼看清，需要抬得高一些。
+    private const double LightnessFloor = 0.62;
 
     public static string Readable(string? hex)
     {

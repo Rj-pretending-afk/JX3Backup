@@ -14,11 +14,12 @@ namespace JX3ConfigSwitcher.Views;
 public static class MacroSyntaxHighlighter
 {
     private static readonly SolidColorBrush CommandBrush = Freeze(0x6E, 0x9E, 0xCC);   // 命令 /cast
-    private static readonly SolidColorBrush SkillNameBrush = Freeze(0x7F, 0xB6, 0x85); // 技能名 / buff 名
+    private static readonly SolidColorBrush SkillNameBrush = Freeze(0x7F, 0xB6, 0x85); // 要施放的技能名（/cast 后那个）
+    private static readonly SolidColorBrush BuffNameBrush = Freeze(0xE0, 0x8F, 0xB0);  // 条件里的 buff/状态名（buff:麟光甲 的麟光甲）
     private static readonly SolidColorBrush ConditionKeyBrush = Freeze(0xE0, 0x91, 0x3C); // 条件键 rage/buff/bufftime
     private static readonly SolidColorBrush ValueBrush = Freeze(0xD6, 0xB2, 0x6B);      // 数值 59/5/7
     private static readonly SolidColorBrush AndBrush = Freeze(0x4F, 0xB6, 0xC9);        // 和 &
-    private static readonly SolidColorBrush OrBrush = Freeze(0xC0, 0x86, 0xD8);         // 或 |
+    private static readonly SolidColorBrush OrBrush = Freeze(0xB5, 0x87, 0xE0);         // 或 |
     private static readonly SolidColorBrush CompareBrush = Freeze(0x8C, 0xA0, 0xB3);    // 比较 < > =
     private static readonly SolidColorBrush NegationBrush = Freeze(0xD4, 0x5B, 0x57);   // 取反 ~ ! nobuff
     private static readonly SolidColorBrush BracketBrush = Freeze(0xE0, 0x91, 0x3C);    // 方括号 [ ]
@@ -190,9 +191,10 @@ public static class MacroSyntaxHighlighter
             }
             else if (expectValue)
             {
+                // 条件里 : 或比较符之后的名字是 buff/状态名（不是要施放的技能），单独一色以便和技能区分。
                 inlines.Add(IsNumeric(word)
                     ? MakeRun(word, ValueBrush)
-                    : MakeRun(word, SkillNameBrush, FontWeights.SemiBold));
+                    : MakeRun(word, BuffNameBrush, FontWeights.SemiBold));
             }
             else
             {

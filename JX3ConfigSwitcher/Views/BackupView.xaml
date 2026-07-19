@@ -497,7 +497,7 @@
                                                                  Root 自己的 ActualWidth/ActualHeight 互斥显示——不需要额外状态。 -->
                                                             <Border x:Name="Root"
                                                                     MinHeight="82"
-                                                                    Background="{Binding Color, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.07}"
+                                                                    Background="{Binding ReadableColor, Converter={StaticResource SectWashBrushConverter}, ConverterParameter=0.16}"
                                                                     BorderBrush="{StaticResource HairlineBrush}"
                                                                     BorderThickness="1"
                                                                     Padding="12,12,12,11"

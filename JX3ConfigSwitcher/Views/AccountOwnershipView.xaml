@@ -51,12 +51,44 @@
                                         Margin="0,10,0,0"/>
                             </StackPanel>
 
+                            <!-- 账号动态摆放：WrapPanel + 卡片按内容宽度自适应，一行能塞下几个就塞几个
+                                 （短账号名两三个并排、长账号名自动占更宽）。选中高亮改成圆角容器，不再是方框。 -->
                             <ListBox ItemsSource="{Binding HostAccounts}"
                                      SelectedItem="{Binding SelectedHostAccount}"
                                      MaxHeight="430"
                                      BorderThickness="0"
                                      Background="Transparent"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                     HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Margin" Value="0,0,8,8"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Root" Background="Transparent" CornerRadius="14" Padding="2">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Root" Property="Background" Value="#12FFFFFF"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource InputBrush}"
@@ -64,7 +96,8 @@
                                                 BorderThickness="1"
                                                 CornerRadius="14"
                                                 Padding="12"
-                                                Margin="0,0,0,8">
+                                                MinWidth="150"
+                                                MaxWidth="330">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Account}"
                                                            Foreground="{DynamicResource AccentBrush}"
