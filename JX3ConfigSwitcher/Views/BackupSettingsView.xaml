@@ -49,7 +49,7 @@
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                                 <TextBlock Text="游戏路径" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="读不出角色时在这里指定剑网3根目录或 userdata 目录；也可以用下面自动搜索到的结果。"
+                                <TextBlock Text="选择包含 bin\zhcn_hd 和 userdata 的剑网3根目录；也可以使用自动搜索。"
                                            Margin="0,4,0,0" FontSize="12" Style="{StaticResource MutedText}"/>
                             </StackPanel>
 
@@ -70,10 +70,12 @@
                                     <Button Content="↻ 重新读取角色" Command="{Binding ScanCharactersCommand}" Style="{StaticResource ToggleInactiveButton}"/>
                                 </StackPanel>
 
-                                <TextBlock Text="自动搜索到的目录" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,14,0,6"/>
+                                <TextBlock Text="自动搜索到的目录" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,14,0,6"
+                                           Visibility="{Binding ScanRootsVisibility}"/>
                             </StackPanel>
 
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          Visibility="{Binding ScanRootsVisibility}">
                                 <ItemsControl ItemsSource="{Binding ScanRoots}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>

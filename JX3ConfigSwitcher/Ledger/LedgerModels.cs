@@ -30,8 +30,12 @@ public sealed record LedgerEntryRecord(
     long? ProfileId,
     LedgerEntryType EntryType,
     decimal Gold,
+    int DropCount,
+    string DropDetails,
     string RareDrop,
-    string Note);
+    string Note,
+    string IncomeSource = "",
+    string ScanSource = "");
 
 public sealed record RaidSessionRecord(
     long Id,
@@ -71,6 +75,7 @@ public sealed record LedgerOverview(
     decimal Expense,
     decimal Net,
     int EntryCount,
+    int DropCount,
     int RareDropCount,
     string TopCharacter,
     string TopRaid);
@@ -83,6 +88,16 @@ public sealed record SettlementPreview(
 
 public static class RaidBossCatalog
 {
+    public static IReadOnlyList<string> QuickEntryRaids { get; } =
+    [
+        "25人普通阆风悬城",
+        "25人英雄阆风悬城",
+        "25人挑战阆风悬城·元心殿",
+        "百战异闻录",
+        "试炼之地",
+        "其他"
+    ];
+
     public static IReadOnlyList<string> CurrentRaids { get; } =
     [
         "会战弓月城",
@@ -100,7 +115,13 @@ public static class RaidBossCatalog
         ["阆风悬城"] = ["笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁"],
         ["阆风悬城·元心殿"] = ["鲁念雪", "千机源枢"],
         ["百战异闻录"] = ["本周百战"],
-        ["试炼之地"] = ["本周试炼"]
+        ["试炼之地"] = ["本周试炼"],
+        ["阆普通"] = ["笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁"],
+        ["阆英雄"] = ["笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁"],
+        ["阆挑战"] = ["鲁念雪", "千机源枢"],
+        ["百战"] = ["本周百战"],
+        ["试炼"] = ["本周试炼"],
+        ["其他"] = ["整场"]
     };
 
     public static DateTime GetWeeklyReset(DateTime value)

@@ -134,6 +134,7 @@ public sealed class BackupService
         var manifest = ReadManifest(archive);
         foreach (var file in manifest.Files.Where(file => modules.Contains(file.Module)
                      && !file.RelativePath.StartsWith("special/", StringComparison.OrdinalIgnoreCase)
+                     && !file.RelativePath.Equals("global/config.ini", StringComparison.OrdinalIgnoreCase)
                      && !ConfigClassifier.IsRestoreDebris(file.RelativePath)))
         {
             var entry = archive.GetEntry("files/" + file.RelativePath.Replace('\\', '/'));
@@ -144,9 +145,10 @@ public sealed class BackupService
 
             string destinationRoot;
             string relativeUnderRoot;
-            if (file.RelativePath.Replace('\\', '/').StartsWith("plugin/", StringComparison.OrdinalIgnoreCase))
+            var normalizedPath = file.RelativePath.Replace('\\', '/');
+            if (normalizedPath.StartsWith("plugin/", StringComparison.OrdinalIgnoreCase))
             {
-                // 插件配置（剑心/茗伊）不在角色目录里，落到本客户端的 interface 根。
+                // 插件配置不在角色目录里，落到本客户端的 interface 根。
                 var interfaceRoot = TryGetInterfaceRoot(target.CharacterPath);
                 if (interfaceRoot is null)
                 {
@@ -155,7 +157,19 @@ public sealed class BackupService
                 }
 
                 destinationRoot = interfaceRoot;
-                relativeUnderRoot = file.RelativePath.Replace('\\', '/')["plugin/".Length..];
+                relativeUnderRoot = normalizedPath["plugin/".Length..];
+            }
+            else if (normalizedPath.StartsWith("global/", StringComparison.OrdinalIgnoreCase))
+            {
+                var clientRoot = TryGetClientRoot(target.CharacterPath);
+                if (clientRoot is null)
+                {
+                    _repository.AddLog("Warn", "找不到目标客户端根目录，已跳过客户端画面/声音设置。");
+                    continue;
+                }
+
+                destinationRoot = clientRoot;
+                relativeUnderRoot = normalizedPath["global/".Length..];
             }
             else
             {
@@ -171,6 +185,11 @@ public sealed class BackupService
 
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             ExtractEntryAtomically(entry, destination);
+        }
+
+        if (modules.Contains(ConfigModule.LocalGameSettings))
+        {
+            RestoreGlobalConfigIni(archive, target);
         }
 
         // 界面布局 / 快捷键 / 显示聊天 的真身大多在 userpreferences.jx3dat（完整 dump）里：
@@ -348,6 +367,60 @@ public sealed class BackupService
         return null;
     }
 
+    /// <summary>从角色目录向上找到 userdata 的上级（zhcn_hd 等客户端版本根）。</summary>
+    internal static string? TryGetClientRoot(string characterPath)
+    {
+        var dir = new DirectoryInfo(characterPath);
+        while (dir is not null)
+        {
+            if (dir.Name.Equals("userdata", StringComparison.OrdinalIgnoreCase) && dir.Parent is not null)
+            {
+                return dir.Parent.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
+    }
+
+    private void RestoreGlobalConfigIni(ZipArchive archive, CharacterConfig target)
+    {
+        var entry = archive.GetEntry("files/global/config.ini");
+        var clientRoot = TryGetClientRoot(target.CharacterPath);
+        if (entry is null || clientRoot is null)
+        {
+            return;
+        }
+
+        var targetPath = Path.Combine(clientRoot, "config.ini");
+        if (!File.Exists(targetPath))
+        {
+            _repository.AddLog("Warn", "目标客户端缺少 config.ini，已跳过全局 INI 合并。");
+            return;
+        }
+
+        using var stream = entry.Open();
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        var sourceText = ChineseTextEncoding.Decode(memory.ToArray());
+        var targetText = ChineseTextEncoding.Decode(File.ReadAllBytes(targetPath));
+        var merged = GameIniSettings.MergePreservingLogin(targetText, sourceText);
+        var tempPath = targetPath + $".global-{Guid.NewGuid():N}.tmp";
+        File.WriteAllText(tempPath, merged, new UTF8Encoding(false));
+        try
+        {
+            File.Replace(tempPath, targetPath, targetPath + ".pre-restore.bak", ignoreMetadataErrors: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
     /// <summary>清理一个角色目录里恢复过程留下的 .bak/.tmp 残留（移到回收站），返回清掉的文件数。</summary>
     public int CleanRestoreDebris(string characterPath)
     {
@@ -456,6 +529,9 @@ public sealed class BackupService
             ConfigModule.FullDump => "完整 dump",
             ConfigModule.MingYiPlugin => "茗伊插件配置",
             ConfigModule.JianXinPlugin => "剑心插件配置",
+            ConfigModule.LuMingPlugin => "鹿鸣插件配置",
+            ConfigModule.SgPlugin => "SG 插件数据",
+            ConfigModule.LocalGameSettings => "客户端画面/声音",
             _ => module.ToString()
         };
     }
@@ -571,10 +647,12 @@ public sealed class BackupService
                 }
             }
 
-            // 剑心 / 茗伊插件配置：不在角色目录里，从客户端 interface 根收集。
-            // 只收小而有价值的部分（JX#DATA 全量约几十 K；my#data 只收各账户 config，
-            // 绝不碰 cache/logs/audio/chat_log 那几百 MB）。
-            if (modules.Contains(ConfigModule.JianXinPlugin) || modules.Contains(ConfigModule.MingYiPlugin))
+            // 插件配置不在角色目录里，从客户端 interface 根收集。MY/LM 只收 config，
+            // 不碰 cache、chat_log、mail_log 等体积大或含隐私的历史数据。
+            if (modules.Contains(ConfigModule.JianXinPlugin)
+                || modules.Contains(ConfigModule.MingYiPlugin)
+                || modules.Contains(ConfigModule.LuMingPlugin)
+                || modules.Contains(ConfigModule.SgPlugin))
             {
                 var interfaceRoot = TryGetInterfaceRoot(sourcePath);
                 if (interfaceRoot is null)
@@ -635,6 +713,81 @@ public sealed class BackupService
                             _repository.AddLog("Warn", "茗伊插件配置：interface/my#data 不存在，已跳过。");
                         }
                     }
+
+                    if (modules.Contains(ConfigModule.LuMingPlugin))
+                    {
+                        var lmData = Path.Combine(interfaceRoot, "lm#data");
+                        if (Directory.Exists(lmData))
+                        {
+                            foreach (var accountDir in Directory.EnumerateDirectories(lmData))
+                            {
+                                var config = Path.Combine(accountDir, "config");
+                                if (Directory.Exists(config))
+                                {
+                                    var name = Path.GetFileName(accountDir);
+                                    AddPluginTree(config, $"plugin/lm#data/{name}/config/", ConfigModule.LuMingPlugin);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            _repository.AddLog("Warn", "鹿鸣插件配置：interface/lm#data 不存在，已跳过。");
+                        }
+                    }
+
+                    if (modules.Contains(ConfigModule.SgPlugin))
+                    {
+                        AddPluginTree(Path.Combine(interfaceRoot, "SG#data"), "plugin/SG#data/", ConfigModule.SgPlugin);
+                    }
+                }
+            }
+
+            if (modules.Contains(ConfigModule.LocalGameSettings))
+            {
+                var clientRoot = TryGetClientRoot(sourcePath);
+                if (clientRoot is null)
+                {
+                    _repository.AddLog("Warn", "找不到客户端根目录，已跳过客户端画面/声音设置。");
+                }
+                else
+                {
+                    void AddGlobalFile(string filePath, string entryPath)
+                    {
+                        if (!File.Exists(filePath))
+                        {
+                            return;
+                        }
+
+                        archive.CreateEntryFromFile(filePath, "files/" + entryPath, CompressionLevel.Optimal);
+                        entries.Add(new BackupFileEntry(
+                            entryPath,
+                            new FileInfo(filePath).Length,
+                            ComputeSha256(filePath),
+                            ConfigModule.LocalGameSettings,
+                            false));
+                    }
+
+                    var configPath = Path.Combine(clientRoot, "config.ini");
+                    if (File.Exists(configPath))
+                    {
+                        var sourceText = ChineseTextEncoding.Decode(File.ReadAllBytes(configPath));
+                        var bytes = new UTF8Encoding(false).GetBytes(GameIniSettings.RemoveLoginSection(sourceText));
+                        var configEntry = archive.CreateEntry("files/global/config.ini", CompressionLevel.Optimal);
+                        using (var stream = configEntry.Open())
+                        {
+                            stream.Write(bytes, 0, bytes.Length);
+                        }
+
+                        entries.Add(new BackupFileEntry(
+                            "global/config.ini",
+                            bytes.Length,
+                            ComputeSha256(bytes),
+                            ConfigModule.LocalGameSettings,
+                            false));
+                    }
+
+                    AddGlobalFile(Path.Combine(clientRoot, "engineoptionsnap.ini"), "global/engineoptionsnap.ini");
+                    AddGlobalFile(Path.Combine(clientRoot, "userdata", "custom.dat"), "global/userdata/custom.dat");
                 }
             }
 

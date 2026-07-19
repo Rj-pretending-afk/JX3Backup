@@ -24,7 +24,16 @@ public enum ConfigModule
     MingYiPlugin,
 
     /// <summary>剑心插件配置（interface/JX#DATA 整个目录）。</summary>
-    JianXinPlugin
+    JianXinPlugin,
+
+    /// <summary>鹿鸣插件配置（interface/lm#data 各账户的 config，不含邮件记录）。</summary>
+    LuMingPlugin,
+
+    /// <summary>SG 插件原始数据（当前加密格式无法展开，但可以完整备份恢复）。</summary>
+    SgPlugin,
+
+    /// <summary>客户端全局画面/声音设置（config.ini 会排除 Login 段）。</summary>
+    LocalGameSettings
 }
 
 public sealed record ProfileRecord(

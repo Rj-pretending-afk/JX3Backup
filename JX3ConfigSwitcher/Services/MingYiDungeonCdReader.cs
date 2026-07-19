@@ -47,20 +47,37 @@ public sealed class MingYiDungeonCdReader
         // 茗伊的 interface\my#data 不一定就在传入根目录的正下方——JX3 通常还隔着一层地区/客户端
         // 目录（实际路径形如 …\bin\zhcn_hd\interface\my#data，中间有 zhcn_hd）。所以从根目录做一次
         // 有界的向下搜索找到 my#data，而不是写死 gameRoot\interface\my#data（那样 zhcn_hd 一夹就找不到）。
-        foreach (var myDataRoot in FindMyDataDirectories(gameRoot, maxDepth: 5))
+        foreach (var searchRoot in EnumerateSearchRoots(gameRoot))
         {
-            foreach (var editionDir in SafeDirectories(myDataRoot)
-                         .Where(path => Path.GetFileName(path).StartsWith("!all-users@", StringComparison.OrdinalIgnoreCase)))
+            foreach (var myDataRoot in FindMyDataDirectories(searchRoot, maxDepth: 5))
             {
-                var candidate = Path.Combine(editionDir, "userdata", "role_statistics", "dungeon_stat.v3.db");
-                if (File.Exists(candidate))
+                foreach (var editionDir in SafeDirectories(myDataRoot)
+                             .Where(path => Path.GetFileName(path).StartsWith("!all-users@", StringComparison.OrdinalIgnoreCase)))
                 {
-                    return candidate;
+                    var candidate = Path.Combine(editionDir, "userdata", "role_statistics", "dungeon_stat.v3.db");
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
                 }
             }
         }
 
         return null;
+    }
+
+    private static IEnumerable<string> EnumerateSearchRoots(string path)
+    {
+        var current = new DirectoryInfo(path);
+        for (var depth = 0; current is not null && depth < 5; depth++, current = current.Parent)
+        {
+            if (current.Parent is null)
+            {
+                yield break; // 不从盘符根开始递归搜索。
+            }
+
+            yield return current.FullName;
+        }
     }
 
     // 有界 BFS 找名为 my#data 的目录：可能被 zhcn_hd 之类地区目录夹在中间。为了快，不往那些明显
@@ -119,6 +136,8 @@ public sealed class MingYiDungeonCdReader
         try
         {
             File.Copy(dbPath, tempPath, overwrite: true);
+            CopySqliteSidecar(dbPath, tempPath, "-wal");
+            CopySqliteSidecar(dbPath, tempPath, "-shm");
         }
         catch
         {
@@ -160,11 +179,22 @@ public sealed class MingYiDungeonCdReader
             try
             {
                 File.Delete(tempPath);
+                File.Delete(tempPath + "-wal");
+                File.Delete(tempPath + "-shm");
             }
             catch
             {
                 // 临时文件删不掉不影响功能，忽略。
             }
+        }
+    }
+
+    private static void CopySqliteSidecar(string sourceDatabase, string targetDatabase, string suffix)
+    {
+        var source = sourceDatabase + suffix;
+        if (File.Exists(source))
+        {
+            File.Copy(source, targetDatabase + suffix, overwrite: true);
         }
     }
 

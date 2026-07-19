@@ -17,6 +17,9 @@
 - 模块化备份/恢复，通用档默认不勾选高风险模块。
 - 支持 OneDrive、Google Drive、坚果云等网盘的本地同步文件夹。
 - 所有程序数据保存在 exe 同目录下的 `data/`，便于整体搬走。
+- 按 Profile 管理 Boss CD、聊天自动账本、手动补记和统一概览。
+- 读取茗伊秘境统计和聊天数据库；运行中的 SQLite WAL 也会复制后只读扫描。
+- 备份茗伊、鹿鸣、SG 插件配置以及脱敏后的客户端画面/声音设置。
 
 ## 下载即用
 
@@ -113,13 +116,26 @@ G:\My Drive\JX3Backups
 ```text
 data/
   appsettings.json
+  shell-prefs.json
   app.db
+  couchpotato.db
   backups/
   snapshots/
+  macro-presets/
   logs/
 ```
 
 这些文件可能包含你的本机路径、角色名、备份记录和配置包，不应该提交到 Git。
+
+## 账本扫描边界
+
+- 工资读取聊天结算价格，不以到账消息覆盖。
+- GKP 文件只补充副本名，不单独生成账目。
+- 普通金钱变化排除已知工资和结算附近的补贴后，才作为其他收入候选。
+- 自动导入只接受当前 Profile 的未归档角色。
+- 待确认删除会持久忽略；账本操作支持最近 5 步撤销/恢复。
+
+更完整的实机格式记录见 `../docs/JX3_DATA_FORMAT_RESEARCH.md`，下一阶段界面方案见 `../claude design.md`。
 
 ## 从源码运行
 

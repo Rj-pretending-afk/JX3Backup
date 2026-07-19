@@ -23,13 +23,59 @@ public sealed class LedgerRepository
     public void AddEntry(LedgerEntryRecord entry)
     {
         using var connection = Open();
+        InsertEntry(connection, entry);
+    }
+
+    public void DeleteEntries(IEnumerable<long> entryIds)
+    {
+        var ids = entryIds.Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        using var connection = Open();
         using var command = connection.CreateCommand();
+        var parameters = new List<string>();
+        for (var index = 0; index < ids.Count; index++)
+        {
+            var name = $"$id{index}";
+            parameters.Add(name);
+            command.Parameters.AddWithValue(name, ids[index]);
+        }
+        command.CommandText = $"DELETE FROM ledger_entries WHERE id IN ({string.Join(", ", parameters)});";
+        command.ExecuteNonQuery();
+    }
+
+    public void ReplaceProfileEntries(long profileId, IReadOnlyList<LedgerEntryRecord> entries)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = transaction;
+            delete.CommandText = "DELETE FROM ledger_entries WHERE profile_id = $profileId;";
+            delete.Parameters.AddWithValue("$profileId", profileId);
+            delete.ExecuteNonQuery();
+        }
+
+        foreach (var entry in entries)
+        {
+            InsertEntry(connection, entry with { Id = 0, ProfileId = profileId }, transaction);
+        }
+        transaction.Commit();
+    }
+
+    private static void InsertEntry(SqliteConnection connection, LedgerEntryRecord entry, SqliteTransaction? transaction = null)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO ledger_entries(
                 date, gameplay, raid_name, boss_name, character_key, character_name, server,
-                profile_id, entry_type, gold, rare_drop, note)
+                profile_id, entry_type, gold, drop_count, drop_details, rare_drop, note, income_source, scan_source)
             VALUES($date, $gameplay, $raid, $boss, $key, $characterName, $server,
-                $profileId, $entryType, $gold, $rareDrop, $note);
+                $profileId, $entryType, $gold, $dropCount, $dropDetails, $rareDrop, $note, $incomeSource, $scanSource);
             """;
         command.Parameters.AddWithValue("$date", entry.Date.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$gameplay", entry.Gameplay);
@@ -41,9 +87,197 @@ public sealed class LedgerRepository
         command.Parameters.AddWithValue("$profileId", (object?)entry.ProfileId ?? DBNull.Value);
         command.Parameters.AddWithValue("$entryType", entry.EntryType.ToString());
         command.Parameters.AddWithValue("$gold", entry.Gold);
+        command.Parameters.AddWithValue("$dropCount", Math.Max(0, entry.DropCount));
+        command.Parameters.AddWithValue("$dropDetails", entry.DropDetails ?? string.Empty);
         command.Parameters.AddWithValue("$rareDrop", entry.RareDrop);
         command.Parameters.AddWithValue("$note", entry.Note);
+        command.Parameters.AddWithValue("$incomeSource", entry.IncomeSource ?? string.Empty);
+        command.Parameters.AddWithValue("$scanSource", entry.ScanSource ?? string.Empty);
         command.ExecuteNonQuery();
+    }
+
+    public void UpdateEntry(LedgerEntryRecord entry)
+    {
+        if (entry.Id <= 0)
+        {
+            throw new ArgumentException("只能更新已经写入账本的记录。", nameof(entry));
+        }
+
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE ledger_entries
+            SET gold = $gold, drop_count = $dropCount, drop_details = $dropDetails, rare_drop = $rareDrop, note = $note
+            WHERE id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", entry.Id);
+        command.Parameters.AddWithValue("$gold", entry.Gold);
+        command.Parameters.AddWithValue("$dropCount", Math.Max(0, entry.DropCount));
+        command.Parameters.AddWithValue("$dropDetails", entry.DropDetails ?? string.Empty);
+        command.Parameters.AddWithValue("$rareDrop", entry.RareDrop ?? string.Empty);
+        command.Parameters.AddWithValue("$note", entry.Note ?? string.Empty);
+        if (command.ExecuteNonQuery() == 0)
+        {
+            throw new InvalidOperationException("要更新的账本记录不存在。");
+        }
+    }
+
+    public bool ContainsSourceMarker(string sourceId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceId))
+        {
+            return false;
+        }
+
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS(
+                SELECT 1 FROM ledger_entries
+                WHERE instr(note, $sourceId) > 0
+            );
+            """;
+        command.Parameters.AddWithValue("$sourceId", sourceId);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
+    }
+
+    public IReadOnlySet<string> GetIgnoredSources(long profileId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT source_id FROM ignored_ledger_sources WHERE profile_id = $profileId;";
+        command.Parameters.AddWithValue("$profileId", profileId);
+        using var reader = command.ExecuteReader();
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            result.Add(reader.GetString(0));
+        }
+        return result;
+    }
+
+    public void IgnoreSources(long profileId, IEnumerable<string> sourceIds)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var sourceId in sourceIds.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "INSERT OR IGNORE INTO ignored_ledger_sources(profile_id, source_id) VALUES($profileId, $sourceId);";
+            command.Parameters.AddWithValue("$profileId", profileId);
+            command.Parameters.AddWithValue("$sourceId", sourceId);
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public void ReplaceIgnoredSources(long profileId, IReadOnlyCollection<string> sourceIds)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = transaction;
+            delete.CommandText = "DELETE FROM ignored_ledger_sources WHERE profile_id = $profileId;";
+            delete.Parameters.AddWithValue("$profileId", profileId);
+            delete.ExecuteNonQuery();
+        }
+        foreach (var sourceId in sourceIds)
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = "INSERT INTO ignored_ledger_sources(profile_id, source_id) VALUES($profileId, $sourceId);";
+            insert.Parameters.AddWithValue("$profileId", profileId);
+            insert.Parameters.AddWithValue("$sourceId", sourceId);
+            insert.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public int RepairMissingProfileAssignments()
+    {
+        using var connection = Open();
+        using var tableCheck = connection.CreateCommand();
+        tableCheck.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'shell_role_assignments';";
+        if (Convert.ToInt32(tableCheck.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            return 0;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE ledger_entries
+            SET profile_id = COALESCE(
+                (SELECT role.profile_id
+                 FROM shell_role_assignments role
+                 WHERE role.character_key = ledger_entries.character_key
+                   AND role.is_archived = 0
+                   AND role.profile_id IS NOT NULL
+                 LIMIT 1),
+                (SELECT role.profile_id
+                 FROM shell_role_assignments role
+                 WHERE role.is_archived = 0
+                   AND role.profile_id IS NOT NULL
+                   AND (instr(ledger_entries.note, role.account || ':chat:') > 0
+                        OR instr(ledger_entries.note, role.account || ':gkp:') > 0)
+                 LIMIT 1))
+            WHERE profile_id IS NULL;
+            """;
+        return command.ExecuteNonQuery();
+    }
+
+    public int RepairImportedSource(
+        string sourceId,
+        long profileId,
+        string characterKey,
+        string characterName,
+        string server,
+        decimal incomeGold,
+        decimal expenseGold,
+        string dropDetails)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE ledger_entries
+            SET profile_id = $profileId,
+                character_key = $characterKey,
+                character_name = $characterName,
+                server = $server,
+                gold = CASE WHEN entry_type = 'Income' THEN $incomeGold ELSE $expenseGold END,
+                drop_count = CASE WHEN entry_type = 'Income' THEN $dropCount ELSE 0 END,
+                drop_details = CASE WHEN entry_type = 'Income' THEN $dropDetails ELSE '' END,
+                rare_drop = CASE WHEN rare_drop LIKE '聊天推断 %' THEN '' ELSE rare_drop END,
+                income_source = CASE WHEN entry_type = 'Income' THEN $incomeSource ELSE '' END,
+                scan_source = $scanSource,
+                note = $marker
+            WHERE instr(note, $sourceId) > 0
+              AND (profile_id IS NULL
+                   OR character_key <> $characterKey
+                   OR character_name <> $characterName
+                   OR server <> $server
+                   OR gold <> CASE WHEN entry_type = 'Income' THEN $incomeGold ELSE $expenseGold END
+                   OR (entry_type = 'Income' AND drop_details <> $dropDetails)
+                   OR (entry_type = 'Income' AND income_source <> $incomeSource)
+                   OR scan_source <> $scanSource
+                   OR rare_drop LIKE '聊天推断 %'
+                   OR note <> $marker);
+            """;
+        command.Parameters.AddWithValue("$sourceId", sourceId);
+        command.Parameters.AddWithValue("$profileId", profileId);
+        command.Parameters.AddWithValue("$characterKey", characterKey);
+        command.Parameters.AddWithValue("$characterName", characterName);
+        command.Parameters.AddWithValue("$server", server);
+        var detailLines = (dropDetails ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        command.Parameters.AddWithValue("$dropCount", detailLines.Length);
+        command.Parameters.AddWithValue("$dropDetails", dropDetails ?? string.Empty);
+        command.Parameters.AddWithValue("$incomeGold", Math.Max(0, incomeGold));
+        command.Parameters.AddWithValue("$expenseGold", Math.Max(0, expenseGold));
+        command.Parameters.AddWithValue("$marker", $"聊天结算扫描：{sourceId}");
+        command.Parameters.AddWithValue("$incomeSource", sourceId.Contains(":chat-money:", StringComparison.Ordinal) ? "其他" : "工资");
+        command.Parameters.AddWithValue("$scanSource", "聊天");
+        return command.ExecuteNonQuery();
     }
 
     public IReadOnlyList<LedgerEntryRecord> GetEntries(long? profileId = null, int limit = 200)
@@ -53,14 +287,14 @@ public sealed class LedgerRepository
         command.CommandText = profileId is null
             ? """
               SELECT id, date, gameplay, raid_name, boss_name, character_key, character_name, server,
-                     profile_id, entry_type, gold, rare_drop, note
+                     profile_id, entry_type, gold, drop_count, drop_details, rare_drop, note, income_source, scan_source
               FROM ledger_entries
               ORDER BY date DESC, id DESC
               LIMIT $limit;
               """
             : """
               SELECT id, date, gameplay, raid_name, boss_name, character_key, character_name, server,
-                     profile_id, entry_type, gold, rare_drop, note
+                     profile_id, entry_type, gold, drop_count, drop_details, rare_drop, note, income_source, scan_source
               FROM ledger_entries
               WHERE profile_id = $profileId
               ORDER BY date DESC, id DESC
@@ -105,6 +339,7 @@ public sealed class LedgerRepository
             expense,
             income - expense,
             entries.Count,
+            entries.Sum(entry => entry.DropCount),
             entries.Count(entry => !string.IsNullOrWhiteSpace(entry.RareDrop)),
             topCharacter,
             topRaid);
@@ -201,8 +436,12 @@ public sealed class LedgerRepository
                 profile_id INTEGER NULL,
                 entry_type TEXT NOT NULL,
                 gold REAL NOT NULL,
+                drop_count INTEGER NOT NULL DEFAULT 0,
+                drop_details TEXT NOT NULL DEFAULT '',
                 rare_drop TEXT NOT NULL,
-                note TEXT NOT NULL
+                note TEXT NOT NULL,
+                income_source TEXT NOT NULL DEFAULT '',
+                scan_source TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS raid_sessions (
@@ -226,13 +465,41 @@ public sealed class LedgerRepository
                 reset_at TEXT NOT NULL,
                 UNIQUE(character_key, raid_name, boss_name)
             );
+
+            CREATE TABLE IF NOT EXISTS ignored_ledger_sources (
+                profile_id INTEGER NOT NULL,
+                source_id TEXT NOT NULL,
+                PRIMARY KEY(profile_id, source_id)
+            );
             """;
         command.ExecuteNonQuery();
+        EnsureColumn(connection, "ledger_entries", "drop_count", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(connection, "ledger_entries", "drop_details", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn(connection, "ledger_entries", "income_source", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumn(connection, "ledger_entries", "scan_source", "TEXT NOT NULL DEFAULT ''");
+        using var migrateLabels = connection.CreateCommand();
+        migrateLabels.CommandText = """
+            UPDATE ledger_entries
+            SET scan_source = CASE
+                    WHEN instr(note, ':chat:') > 0 OR instr(note, ':chat-money:') > 0 THEN '聊天'
+                    ELSE '手动'
+                END
+            WHERE scan_source = '';
+
+            UPDATE ledger_entries
+            SET income_source = CASE
+                    WHEN instr(note, ':chat-money:') > 0 THEN '其他'
+                    WHEN instr(note, ':chat:') > 0 THEN '工资'
+                    ELSE '其他'
+                END
+            WHERE entry_type = 'Income' AND income_source = '';
+            """;
+        migrateLabels.ExecuteNonQuery();
     }
 
     private SqliteConnection Open()
     {
-        var connection = new SqliteConnection($"Data Source={_databasePath}");
+        var connection = new SqliteConnection($"Data Source={_databasePath};Pooling=False");
         connection.Open();
         return connection;
     }
@@ -250,8 +517,31 @@ public sealed class LedgerRepository
             reader.IsDBNull(8) ? null : reader.GetInt64(8),
             Enum.TryParse<LedgerEntryType>(reader.GetString(9), out var entryType) ? entryType : LedgerEntryType.Income,
             reader.GetDecimal(10),
-            reader.GetString(11),
-            reader.GetString(12));
+            reader.GetInt32(11),
+            reader.GetString(12),
+            reader.GetString(13),
+            reader.GetString(14),
+            reader.GetString(15),
+            reader.GetString(16));
+
+    private static void EnsureColumn(SqliteConnection connection, string table, string column, string definition)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText = $"PRAGMA table_info({table});";
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+
+        reader.Close();
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";
+        alter.ExecuteNonQuery();
+    }
 
     private static DateTime ParseDate(string value) =>
         DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var result)

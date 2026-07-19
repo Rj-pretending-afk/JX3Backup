@@ -3,6 +3,8 @@ using JX3ConfigSwitcher.Services;
 using JX3ConfigSwitcher.ViewModels;
 using Microsoft.Data.Sqlite;
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace JX3ConfigSwitcher.Tests;
 
@@ -538,6 +540,11 @@ public sealed class CoreServiceTests
         Assert.Equal("燃灯续昼", row.CharacterName);
         Assert.Equal(586, row.MapId);
         Assert.Equal(new[] { true, true, false }, row.BossCleared);
+
+        // 设置里允许直接选 userdata；读取器必须向上找到同级 interface，而不是只向 userdata 内搜索。
+        var userDataPath = Path.Combine(temp.Root, "zhcn_hd", "userdata");
+        Assert.NotNull(MingYiDungeonCdReader.FindDatabasePath(userDataPath));
+        Assert.Single(reader.ReadAll(userDataPath));
     }
 
     [Fact]
@@ -1255,6 +1262,10 @@ public sealed class CoreServiceTests
         File.WriteAllText(Path.Combine(srcEdition, "interface", "JX#DATA", "jx.ini"), "jianxin config");
         Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "config"));
         File.WriteAllText(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "config", "my.jx3dat"), "mingyi config");
+        Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "lm#data", "acc@zhcn_hd", "config"));
+        File.WriteAllText(Path.Combine(srcEdition, "interface", "lm#data", "acc@zhcn_hd", "config", "settings.db"), "luming config");
+        Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "SG#data"));
+        File.WriteAllText(Path.Combine(srcEdition, "interface", "SG#data", "account.jx3dat"), "encrypted sg config");
         // 大垃圾目录不应被打包
         Directory.CreateDirectory(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "userdata", "chat_log"));
         File.WriteAllText(Path.Combine(srcEdition, "interface", "my#data", "acc@zhcn_hd", "userdata", "chat_log", "big.log"), "junk");
@@ -1270,21 +1281,87 @@ public sealed class CoreServiceTests
 
         var backup = backupService.CreateBackup(
             profile, 1, "插件", SaveKind.CharacterSpecific, source,
-            new[] { ConfigModule.UiLayout, ConfigModule.MingYiPlugin, ConfigModule.JianXinPlugin },
+            new[] { ConfigModule.UiLayout, ConfigModule.MingYiPlugin, ConfigModule.JianXinPlugin,
+                    ConfigModule.LuMingPlugin, ConfigModule.SgPlugin },
             null, null, "plugin config");
 
         var manifest = backupService.ReadManifest(backup.PackagePath);
         Assert.Contains(manifest.Files, file => file.RelativePath == "plugin/JX#DATA/jx.ini" && file.Module == ConfigModule.JianXinPlugin);
         Assert.Contains(manifest.Files, file => file.RelativePath == "plugin/my#data/acc@zhcn_hd/config/my.jx3dat" && file.Module == ConfigModule.MingYiPlugin);
+        Assert.Contains(manifest.Files, file => file.RelativePath == "plugin/lm#data/acc@zhcn_hd/config/settings.db" && file.Module == ConfigModule.LuMingPlugin);
+        Assert.Contains(manifest.Files, file => file.RelativePath == "plugin/SG#data/account.jx3dat" && file.Module == ConfigModule.SgPlugin);
         Assert.DoesNotContain(manifest.Files, file => file.RelativePath.Contains("chat_log"));
 
         backupService.RestoreBackup(backup.PackagePath, target,
-            new[] { ConfigModule.MingYiPlugin, ConfigModule.JianXinPlugin });
+            new[] { ConfigModule.MingYiPlugin, ConfigModule.JianXinPlugin,
+                    ConfigModule.LuMingPlugin, ConfigModule.SgPlugin });
 
         Assert.Equal("jianxin config", File.ReadAllText(Path.Combine(dstEdition, "interface", "JX#DATA", "jx.ini")));
         Assert.Equal("mingyi config", File.ReadAllText(Path.Combine(dstEdition, "interface", "my#data", "acc@zhcn_hd", "config", "my.jx3dat")));
+        Assert.Equal("luming config", File.ReadAllText(Path.Combine(dstEdition, "interface", "lm#data", "acc@zhcn_hd", "config", "settings.db")));
+        Assert.Equal("encrypted sg config", File.ReadAllText(Path.Combine(dstEdition, "interface", "SG#data", "account.jx3dat")));
         // 插件文件绝不能落进角色目录
         Assert.False(File.Exists(Path.Combine(dstChar, "plugin", "JX#DATA", "jx.ini")));
+    }
+
+    [Fact]
+    public void Global_Game_Settings_Backup_Excludes_And_Preserves_Login()
+    {
+        using var temp = new TempWorkspace();
+        var repository = CreateRepository(temp.Root);
+        var profile = repository.GetProfiles().Single();
+        var backupService = CreateBackupService(temp.Root, repository);
+
+        var srcEdition = Path.Combine(temp.Root, "clientA", "zhcn_hd");
+        var srcChar = Path.Combine(srcEdition, "userdata", "acc", "server", "roleA");
+        Directory.CreateDirectory(srcChar);
+        File.WriteAllText(Path.Combine(srcEdition, "config.ini"),
+            "[Video]\nWidth=2560\n[Login]\nAccount=source-secret\nRememberAccount=1\n[Sound]\nMusic=0.5\n");
+        File.WriteAllText(Path.Combine(srcEdition, "engineoptionsnap.ini"), "RenderQuality=4");
+        File.WriteAllText(Path.Combine(srcEdition, "userdata", "custom.dat"), "global sound data");
+
+        var dstEdition = Path.Combine(temp.Root, "clientB", "zhcn_hd");
+        var dstChar = Path.Combine(dstEdition, "userdata", "acc", "server", "roleB");
+        Directory.CreateDirectory(dstChar);
+        Directory.CreateDirectory(Path.Combine(dstEdition, "interface"));
+        File.WriteAllText(Path.Combine(dstEdition, "config.ini"),
+            "[Video]\nWidth=1280\n[Login]\nAccount=target-account\nRememberAccount=1\n");
+
+        var source = new CharacterConfig("acc", "server", "roleA", srcChar, Array.Empty<string>());
+        var target = new CharacterConfig("acc", "server", "roleB", dstChar, Array.Empty<string>());
+        var backup = backupService.CreateBackup(
+            profile, 1, "客户端设置", SaveKind.CharacterSpecific, source,
+            new[] { ConfigModule.LocalGameSettings }, null, null, "global settings");
+
+        using (var archive = System.IO.Compression.ZipFile.OpenRead(backup.PackagePath))
+        using (var reader = new StreamReader(archive.GetEntry("files/global/config.ini")!.Open()))
+        {
+            var packaged = reader.ReadToEnd();
+            Assert.DoesNotContain("source-secret", packaged);
+            Assert.DoesNotContain("[Login]", packaged);
+        }
+
+        backupService.RestoreBackup(backup.PackagePath, target, new[] { ConfigModule.LocalGameSettings });
+
+        var restored = File.ReadAllText(Path.Combine(dstEdition, "config.ini"));
+        Assert.Contains("Width=2560", restored);
+        Assert.Contains("Music=0.5", restored);
+        Assert.Contains("Account=target-account", restored);
+        Assert.DoesNotContain("source-secret", restored);
+        Assert.Equal("RenderQuality=4", File.ReadAllText(Path.Combine(dstEdition, "engineoptionsnap.ini")));
+        Assert.Equal("global sound data", File.ReadAllText(Path.Combine(dstEdition, "userdata", "custom.dat")));
+    }
+
+    [Fact]
+    public void GameIniSettings_Merge_Preserves_Only_Target_Login()
+    {
+        var source = GameIniSettings.RemoveLoginSection("[Video]\nQuality=5\n[Login]\nAccount=source\n[Sound]\nMusic=1\n");
+        var merged = GameIniSettings.MergePreservingLogin("[Login]\nAccount=target\n", source);
+
+        Assert.Contains("Quality=5", merged);
+        Assert.Contains("Music=1", merged);
+        Assert.Contains("Account=target", merged);
+        Assert.DoesNotContain("Account=source", merged);
     }
 
     [Fact]
@@ -1388,6 +1465,393 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void MingYiGkpLedgerReader_Builds_Pending_Record_From_Chat_And_Ignores_Gkp_Name()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var gkpRoot = Path.Combine(accountRoot, "userdata", "gkp");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(gkpRoot);
+        Directory.CreateDirectory(chatRoot);
+        File.WriteAllBytes(Path.Combine(gkpRoot, "2026-07-15-15-30-00_25人普通阆风悬城.gkp.jx3dat"), [1, 2, 3]);
+
+        var dbPath = Path.Combine(chatRoot, "chatlog_test.v2.db");
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (
+                    hash INTEGER NOT NULL,
+                    type VARCHAR(64) NOT NULL,
+                    time INTEGER NOT NULL,
+                    talker NVARCHAR(20) NOT NULL,
+                    text NVARCHAR(400) NOT NULL,
+                    msg NVARCHAR(4000) NOT NULL,
+                    PRIMARY KEY (time, hash)
+                );
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784094000, '团长', '[房间][团长]：[角色A·服务器]花费[8100金]购买了[测试装备]', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784094060, '团长', '[房间][团长]：拍团目前总收入为：70000金，补贴总费用：500金， 实际可用分配金额：69500金， 分配人数：25， 每人底薪：2780金。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_MONEY', 1784094120, '', '你获得：280000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var reader = new MingYiGkpLedgerReader();
+        var records = reader.ReadAll(
+            temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["accountA"] = ["角色A"]
+            });
+
+        var record = Assert.Single(records);
+        Assert.Equal("其他", record.RaidName);
+        Assert.StartsWith("accountA:chat:", record.SourceId);
+        Assert.Equal(2780, record.IncomeGold);
+        Assert.Equal(8100, record.ExpenseGold);
+        Assert.Equal(25, record.ParticipantCount);
+        Assert.Equal(1, record.DropCount);
+        Assert.Equal("角色A", record.CharacterName);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Hybrid_Mode_Uses_Gkp_As_Raid_Hint()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "interface", "my#data", "accountA@zhcn_hd");
+        var gkpRoot = Path.Combine(accountRoot, "userdata", "gkp");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(gkpRoot);
+        Directory.CreateDirectory(chatRoot);
+        File.WriteAllBytes(Path.Combine(gkpRoot, "2026-07-15-15-30-00_25人普通阆风悬城.gkp.jx3dat"), [1]);
+
+        var dbPath = Path.Combine(chatRoot, "chatlog_test.v2.db");
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784094000, '团长', '拍团目前总收入为：70000金，补贴总费用：500金， 实际可用分配金额：69500金， 分配人数：25， 每人底薪：2780金。', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_MONEY', 1784094060, '', '你获得：278000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var record = Assert.Single(new MingYiGkpLedgerReader().ReadAll(
+            temp.Root, maxRecords: 40, includeGkpHints: true));
+
+        Assert.Equal("25人普通阆风悬城", record.RaidName);
+        Assert.Contains("GKP 副本线索", record.Summary);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Does_Not_Double_Count_Auction_And_Distribution()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+        var dbPath = Path.Combine(chatRoot, "chatlog_test.v2.db");
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ITEM', 1784094000, '', '[测试装备]开始拍卖', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ITEM', 1784094010, '', '分配者将：[测试装备]分配给你', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784094020, '团长', '拍团目前总收入为：70000金，补贴总费用：0金， 实际可用分配金额：70000金， 分配人数：25， 每人底薪：2800金。', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_MONEY', 1784094060, '', '你获得：280000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var record = Assert.Single(new MingYiGkpLedgerReader().ReadAll(temp.Root));
+        Assert.Equal(1, record.DropCount);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Does_Not_Create_Gkp_Only_Record()
+    {
+        using var temp = new TempWorkspace();
+        var gkpRoot = Path.Combine(temp.Root, "interface", "my#data", "accountA@zhcn_hd", "userdata", "gkp");
+        Directory.CreateDirectory(gkpRoot);
+        File.WriteAllBytes(Path.Combine(gkpRoot, "2026-07-15-15-30-00_25人普通阆风悬城.gkp.jx3dat"), [1]);
+
+        Assert.Empty(new MingYiGkpLedgerReader().ReadAll(temp.Root, includeGkpHints: true));
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Uses_Userdata_Metadata_For_Numeric_MyData_Accounts()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "270215977666704955@zhcn_hd");
+        var gkpRoot = Path.Combine(accountRoot, "userdata", "gkp");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(gkpRoot);
+        Directory.CreateDirectory(chatRoot);
+        File.WriteAllBytes(Path.Combine(gkpRoot, "2026-07-15-15-30-00_raidA.gkp.jx3dat"), [1, 2, 3]);
+        CreateUserDataDatabase(accountRoot, "270215977666704955", "loginA", "roleA", "serverA");
+
+        var dbPath = Path.Combine(chatRoot, "chatlog_test.v2.db");
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (
+                    hash INTEGER NOT NULL,
+                    type VARCHAR(64) NOT NULL,
+                    time INTEGER NOT NULL,
+                    talker NVARCHAR(20) NOT NULL,
+                    text NVARCHAR(400) NOT NULL,
+                    msg NVARCHAR(4000) NOT NULL,
+                    PRIMARY KEY (time, hash)
+                );
+                """;
+            create.ExecuteNonQuery();
+
+            InsertChatLog(connection, 1, "MSG_ROOM", 1784094000, "leader", "[roleA·serverA]花费[8100金]购买了[测试装备]");
+            InsertChatLog(connection, 2, "MSG_ROOM", 1784094001, "leader", "[roleA·serverA]花费[8100金]购买了[测试装备]");
+            InsertChatLog(connection, 3, "MSG_ROOM", 1784094010, "leader", "[roleA·serverA]花费[2金砖1000金]购买了[金砖装备]");
+            InsertChatLog(connection, 4, "MSG_ROOM", 1784094070, "leader", "拍团目前总收入为：20000金，补贴总费用：500金， 实际可用分配金额：19500金， 分配人数：25， 每人底薪：780金。");
+            InsertChatLog(connection, 5, "MSG_MONEY", 1784094120, string.Empty, "你获得：280000。");
+        }
+
+        var reader = new MingYiGkpLedgerReader();
+        var record = Assert.Single(reader.ReadAll(temp.Root));
+
+        Assert.Equal("其他", record.RaidName);
+        Assert.Equal(780, record.IncomeGold);
+        Assert.Equal(29100, record.ExpenseGold);
+        Assert.Equal("loginA", record.Account);
+        Assert.Equal("roleA", record.CharacterName);
+        Assert.Equal("serverA", record.Server);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Builds_Record_From_Chat_Without_Gkp_File()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        var dbPath = Path.Combine(chatRoot, "chatlog_test.v2.db");
+        using (var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (
+                    hash INTEGER NOT NULL, type VARCHAR(64) NOT NULL, time INTEGER NOT NULL,
+                    talker NVARCHAR(20) NOT NULL, text NVARCHAR(400) NOT NULL,
+                    msg NVARCHAR(4000) NOT NULL, PRIMARY KEY (time, hash)
+                );
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784094000, '团长', '[房间][团长]：[角色A·服务器]花费[8100金]购买了[测试装备]', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784094060, '团长', '[房间][团长]：拍团目前总收入为：70000金，补贴总费用：500金， 实际可用分配金额：69500金， 分配人数：25， 每人底薪：2780金。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_MONEY', 1784094120, '', '你获得：280000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(
+            temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["accountA"] = ["角色A"]
+            });
+
+        var record = Assert.Single(records);
+        Assert.StartsWith("accountA:chat:", record.SourceId);
+        Assert.Equal("其他", record.RaidName);
+        Assert.Equal(2780, record.IncomeGold);
+        Assert.Equal(8100, record.ExpenseGold);
+        Assert.Equal(1, record.DropCount);
+        Assert.Contains("纯聊天结算识别", record.Summary);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Groups_Other_Money_By_Day_And_Excludes_Settlement_Pay()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_MONEY', 1784080000, '', '你获得：1337283。', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_MONEY', 1784080300, '', '你获得：349621。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784094000, '团长', '拍团目前总收入为：70000金，补贴总费用：0金， 实际可用分配金额：70000金， 分配人数：25， 每人底薪：2800金。', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_MONEY', 1784094060, '', '你获得：280000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root, new Dictionary<string, IReadOnlyCollection<string>>
+        {
+            ["accountA"] = ["角色A"]
+        });
+
+        var other = Assert.Single(records, record => record.IncomeSource == "其他");
+        Assert.Equal(16869.04m, other.IncomeGold);
+        Assert.Equal("聊天", other.ScanSource);
+        Assert.Contains("2 笔", other.Summary);
+        Assert.Equal(2800m, Assert.Single(records, record => record.IncomeSource == "工资").IncomeGold);
+    }
+
+    [Fact]
+    public void Quick_Entry_Raids_Use_Requested_Order()
+    {
+        Assert.Equal(
+            new[] { "25人普通阆风悬城", "25人英雄阆风悬城", "25人挑战阆风悬城·元心殿", "百战异闻录", "试炼之地", "其他" },
+            JX3ConfigSwitcher.Ledger.RaidBossCatalog.QuickEntryRaids);
+    }
+
+    [Fact]
+    public void LedgerRepository_UpdateEntry_Changes_Only_Editable_Fields()
+    {
+        using var temp = new TempWorkspace();
+        var repository = new JX3ConfigSwitcher.Ledger.LedgerRepository(temp.Root);
+        repository.AddEntry(new JX3ConfigSwitcher.Ledger.LedgerEntryRecord(
+            0, DateTime.Today, "团队副本", "阆普通", "笑妆娘", "acc/server/role", "role", "server",
+            null, JX3ConfigSwitcher.Ledger.LedgerEntryType.Income, 100, 2, "旧装备", "旧掉落", "旧备注"));
+        var original = Assert.Single(repository.GetEntries());
+
+        repository.UpdateEntry(original with { Gold = 2800, DropCount = 3, RareDrop = "玄晶", Note = "已校正", CharacterName = "不应写入" });
+
+        var updated = Assert.Single(repository.GetEntries());
+        Assert.Equal(2800, updated.Gold);
+        Assert.Equal(3, updated.DropCount);
+        Assert.Equal("玄晶", updated.RareDrop);
+        Assert.Equal("已校正", updated.Note);
+        Assert.Equal("role", updated.CharacterName);
+        Assert.Equal("阆普通", updated.RaidName);
+        Assert.False(repository.ContainsSourceMarker("source:test"));
+
+        repository.UpdateEntry(updated with { Note = "聊天结算扫描：source:test；已校正" });
+        Assert.True(repository.ContainsSourceMarker("source:test"));
+    }
+
+    [Fact]
+    public void LedgerRepository_Repairs_Missing_Profile_From_Chat_Account()
+    {
+        using var temp = new TempWorkspace();
+        var profiles = new JX3ConfigSwitcher.Profiles.ShellProfileStore(temp.Root);
+        var profile = Assert.Single(profiles.GetProfiles());
+        var character = new CharacterConfig("accountA", "server", "role", "path", Array.Empty<string>());
+        profiles.UpsertRole(character);
+        profiles.AssignRole(character.Key, profile.Id);
+
+        var repository = new JX3ConfigSwitcher.Ledger.LedgerRepository(temp.Root);
+        repository.AddEntry(new JX3ConfigSwitcher.Ledger.LedgerEntryRecord(
+            0, DateTime.Today, "团队副本", "25人普通阆风悬城", "", "wrong", "wrong", "server",
+            null, JX3ConfigSwitcher.Ledger.LedgerEntryType.Income, 2800, 1, "装备", "", "聊天结算扫描：accountA:chat:123"));
+
+        Assert.Equal(1, repository.RepairMissingProfileAssignments());
+        Assert.Equal(profile.Id, Assert.Single(repository.GetEntries()).ProfileId);
+    }
+
+    [Fact]
+    public void LedgerRepository_Replaces_One_Profile_And_Persists_Ignored_Sources()
+    {
+        using var temp = new TempWorkspace();
+        var repository = new JX3ConfigSwitcher.Ledger.LedgerRepository(temp.Root);
+        repository.AddEntry(new JX3ConfigSwitcher.Ledger.LedgerEntryRecord(
+            0, DateTime.Today, "团队副本", "旧副本", "", "one", "one", "server", 1,
+            JX3ConfigSwitcher.Ledger.LedgerEntryType.Income, 100, 0, "", "", "old"));
+        repository.AddEntry(new JX3ConfigSwitcher.Ledger.LedgerEntryRecord(
+            0, DateTime.Today, "团队副本", "保留副本", "", "two", "two", "server", 2,
+            JX3ConfigSwitcher.Ledger.LedgerEntryType.Income, 200, 0, "", "", "keep"));
+
+        repository.ReplaceProfileEntries(1, [new JX3ConfigSwitcher.Ledger.LedgerEntryRecord(
+            0, DateTime.Today, "团队副本", "新副本", "", "one", "one", "server", 1,
+            JX3ConfigSwitcher.Ledger.LedgerEntryType.Income, 300, 0, "", "", "new")]);
+
+        Assert.Equal("新副本", Assert.Single(repository.GetEntries(1)).RaidName);
+        Assert.Equal("保留副本", Assert.Single(repository.GetEntries(2)).RaidName);
+
+        repository.IgnoreSources(1, ["source:a", "source:b"]);
+        Assert.Equal(2, repository.GetIgnoredSources(1).Count);
+        repository.ReplaceIgnoredSources(1, ["source:c"]);
+        Assert.Equal("source:c", Assert.Single(repository.GetIgnoredSources(1)));
+    }
+
+    [Fact]
+    public void MingYiLuaValueReader_Decodes_Settings_Wrapper_And_Nested_Table()
+    {
+        var bytes = new byte[]
+        {
+            (byte)'t', 2, 0,
+            (byte)'s', 1, 0, (byte)'v',
+            (byte)'s', 0, 0,
+            (byte)'s', 1, 0, (byte)'d',
+            (byte)'t', 2, 0,
+            (byte)'s', 7, 0, (byte)'e', (byte)'n', (byte)'a', (byte)'b', (byte)'l', (byte)'e', (byte)'d',
+            (byte)'b', 1, 0, 0, 0,
+            (byte)'s', 5, 0, (byte)'s', (byte)'c', (byte)'a', (byte)'l', (byte)'e',
+            (byte)'n', 0, 0, 0, 0, 0, 0, 4, 64
+        };
+
+        var root = Assert.IsType<MingYiLuaTable>(new MingYiLuaValueReader().Read(bytes));
+        Assert.Equal(string.Empty, Assert.IsType<MingYiLuaString>(root.FindStringKey("v")).Value);
+        var data = Assert.IsType<MingYiLuaTable>(root.FindStringKey("d"));
+        Assert.True(Assert.IsType<MingYiLuaBoolean>(data.FindStringKey("enabled")).Value);
+        Assert.Equal(2.5, Assert.IsType<MingYiLuaNumber>(data.FindStringKey("scale")).Value);
+    }
+
+    [Fact]
+    public void MingYiSettingsReader_Reads_Decoded_Data_Value()
+    {
+        using var temp = new TempWorkspace();
+        var databasePath = Path.Combine(temp.Root, "settings.db");
+        using (var connection = new SqliteConnection($"Data Source={databasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE data (key NVARCHAR(256), value BLOB); INSERT INTO data VALUES ($key, $value);";
+            command.Parameters.AddWithValue("$key", "MY_GKP.bMoneySystem");
+            command.Parameters.Add("$value", SqliteType.Blob).Value = new byte[]
+            {
+                (byte)'t', 2, 0,
+                (byte)'s', 1, 0, (byte)'v', (byte)'s', 0, 0,
+                (byte)'s', 1, 0, (byte)'d', (byte)'b', 1, 0, 0, 0
+            };
+            command.ExecuteNonQuery();
+        }
+
+        var setting = Assert.Single(new MingYiSettingsReader().ReadDatabase(databasePath));
+        Assert.Equal("MY_GKP.bMoneySystem", setting.Key);
+        Assert.True(Assert.IsType<MingYiLuaBoolean>(setting.Value).Value);
+        Assert.Equal(string.Empty, setting.Version);
+    }
+
+    [Fact]
+    public void Jx3EncryptedSaveData_Decrypts_Client_Compatible_Aes_Wrapper()
+    {
+        const string pluginKey = "MY_GKP_test_key";
+        var plain = Encoding.UTF8.GetBytes("CFDKclient-compatible-payload");
+        var encrypted = EncryptJx3SaveDataForTest(plain, pluginKey);
+
+        var decrypted = new Jx3EncryptedSaveData().Decrypt(encrypted, pluginKey);
+
+        Assert.Equal(plain, decrypted);
+        Assert.True(Jx3EncryptedSaveData.TryReadSaveDataFlags(decrypted, out var flags));
+        Assert.True(flags!.HasCrc);
+        Assert.True(flags.IsCompressed);
+    }
+
+    [Fact]
     public void Restore_With_Missing_ActionButtons_And_Macros_Skips_Them_Without_Throwing()
     {
         // 备份包里只有界面布局，恢复时却勾了技能/动作按钮 + 宏——不应抛异常，界面照常写入、
@@ -1444,7 +1908,7 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
-    public void AutoSnapshot_Prunes_To_Five_Per_Character()
+    public void AutoSnapshot_Prunes_To_Ten_Per_Character()
     {
         using var temp = new TempWorkspace();
         var repository = CreateRepository(temp.Root);
@@ -1455,7 +1919,7 @@ public sealed class CoreServiceTests
         File.WriteAllText(Path.Combine(targetPath, "ui_layout.ini"), "safe ui");
         var target = new CharacterConfig("acc", "server", "targetRole", targetPath, Array.Empty<string>());
 
-        for (var index = 0; index < 7; index++)
+        for (var index = 0; index < 12; index++)
         {
             backupService.CreateAutoSnapshot(profile, target, "before restore " + index);
         }
@@ -1466,7 +1930,7 @@ public sealed class CoreServiceTests
                 && version.SourcePath == targetPath)
             .ToList();
 
-        Assert.Equal(5, versions.Count);
+        Assert.Equal(10, versions.Count);
     }
 
     [Fact]
@@ -1586,6 +2050,100 @@ public sealed class CoreServiceTests
             new GameProcessGuard(() => false),
             new SkillPlacementService(cndk),
             new GameMacroService(cndk));
+    }
+
+    private static void InsertChatLog(
+        SqliteConnection connection,
+        int hash,
+        string type,
+        long time,
+        string talker,
+        string text)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO ChatLog (hash, type, time, talker, text, msg)
+            VALUES ($hash, $type, $time, $talker, $text, '');
+            """;
+        command.Parameters.AddWithValue("$hash", hash);
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$time", time);
+        command.Parameters.AddWithValue("$talker", talker);
+        command.Parameters.AddWithValue("$text", text);
+        command.ExecuteNonQuery();
+    }
+
+    private static void CreateUserDataDatabase(
+        string accountRoot,
+        string guid,
+        string loginAccount,
+        string characterName,
+        string server)
+    {
+        var dbPath = Path.Combine(accountRoot, "userdata", "userdata.db");
+        using var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE data (
+                key TEXT NOT NULL PRIMARY KEY,
+                value BLOB NOT NULL
+            );
+            INSERT INTO data (key, value)
+            VALUES ('MY_RoleStatistics_RoleStat.tAlertTodayVal', $value);
+            """;
+        command.Parameters.AddWithValue("$value", CreateRoleStatPayload(guid, loginAccount, characterName, server));
+        command.ExecuteNonQuery();
+    }
+
+    private static byte[] CreateRoleStatPayload(
+        string guid,
+        string loginAccount,
+        string characterName,
+        string server)
+    {
+        var bytes = new List<byte>();
+        AppendString("names");
+        AppendString("achievement_score");
+        AppendString("servers");
+        AppendString("monster");
+        AppendString("guid");
+        AppendString(guid);
+        AppendString("account_stamina");
+        AppendString("current");
+        AppendString("account");
+        AppendString(loginAccount);
+        AppendString("name");
+        AppendString(characterName);
+        AppendString("server");
+        AppendString(server);
+        return bytes.ToArray();
+
+        void AppendString(string value)
+        {
+            var payload = Encoding.ASCII.GetBytes(value);
+            bytes.Add((byte)'s');
+            bytes.Add((byte)(payload.Length & 0xff));
+            bytes.Add((byte)((payload.Length >> 8) & 0xff));
+            bytes.AddRange(payload);
+        }
+    }
+
+    private static byte[] EncryptJx3SaveDataForTest(byte[] plain, string pluginKey)
+    {
+        var paddingLength = (16 - plain.Length % 16) % 16;
+        var padded = new byte[plain.Length + paddingLength];
+        plain.CopyTo(padded, 0);
+        var keyMaterial = Encoding.UTF8.GetBytes(pluginKey + "2RSDGFGDSGH34SFS");
+        var key = MD5.HashData(keyMaterial);
+        using var aes = Aes.Create();
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.None;
+        aes.Key = key;
+        aes.IV = key;
+        using var encryptor = aes.CreateEncryptor();
+        var cipher = encryptor.TransformFinalBlock(padded, 0, padded.Length);
+        return cipher.Append((byte)paddingLength).ToArray();
     }
 
     private static ProfileRepository CreateRepository(string root)

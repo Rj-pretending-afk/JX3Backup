@@ -133,13 +133,14 @@
         <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,18">
             <StackPanel>
                 <TextBlock Text="团本账本" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="账号角色分配、Boss CD、收入支出、记账。角色先在「账号分配」里扫描进池，再分配给任意 profile。"
+                <TextBlock Text="当前 Profile 的 Boss CD、自动记账、手动记账和统一概览。"
                            Margin="0,6,0,0" Style="{StaticResource Muted}"/>
             </StackPanel>
         </Border>
 
-        <TabControl Grid.Row="1" Style="{StaticResource MaterialDesignFilledTabControl}">
-<TabItem Header="Boss CD">
+        <TabControl Grid.Row="1" Style="{StaticResource MaterialDesignFilledTabControl}"
+                    SelectedIndex="{Binding SelectedLedgerTabIndex}">
+            <TabItem Header="Boss CD">
                 <Grid Margin="0,18,0,0">
                     <Border Style="{StaticResource Card}">
                         <Grid>
@@ -267,7 +268,118 @@
                 </Grid>
             </TabItem>
 
-<TabItem Header="记账">
+            <TabItem Header="自动记账">
+                <Grid Margin="0,18,0,0">
+                    <Border Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Right"
+                                        Command="{Binding ScanGkpLedgerCommand}"
+                                        Style="{StaticResource MaterialDesignRaisedButton}"
+                                        Height="40" Padding="18,0"
+                                        Content="重新扫描聊天记录"/>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding AutoLedgerModeLabel}" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="{Binding AutoLedgerModeDescription}" Style="{StaticResource Muted}"
+                                               FontSize="12" Margin="0,4,18,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+                                <DatePicker SelectedDate="{Binding PendingStartDate}" Width="128" Margin="0,0,8,8" materialDesign:HintAssist.Hint="开始日期"/>
+                                <DatePicker SelectedDate="{Binding PendingEndDate}" Width="128" Margin="0,0,8,8" materialDesign:HintAssist.Hint="结束日期"/>
+                                <ComboBox ItemsSource="{Binding PendingCharacterFilters}" SelectedItem="{Binding SelectedPendingCharacter}" Width="108" Margin="0,0,8,8" materialDesign:HintAssist.Hint="角色"/>
+                                <ComboBox ItemsSource="{Binding PendingRaidFilters}" SelectedItem="{Binding SelectedPendingRaid}" Width="150" Margin="0,0,8,8" materialDesign:HintAssist.Hint="副本"/>
+                                <ComboBox ItemsSource="{Binding PendingIncomeSourceFilters}" SelectedItem="{Binding SelectedPendingIncomeSource}" Width="108" Margin="0,0,8,8" materialDesign:HintAssist.Hint="收入来源"/>
+                                <ComboBox ItemsSource="{Binding PendingScanSourceFilters}" SelectedItem="{Binding SelectedPendingScanSource}" Width="108" Margin="0,0,8,8" materialDesign:HintAssist.Hint="扫描来源"/>
+                                <ComboBox ItemsSource="{Binding PendingTransactionFilters}" SelectedItem="{Binding SelectedPendingTransaction}" Width="118" Margin="0,0,8,8" materialDesign:HintAssist.Hint="收支类型"/>
+                                <ComboBox ItemsSource="{Binding PendingDropFilters}" SelectedItem="{Binding SelectedPendingDrop}" Width="128" Margin="0,0,8,8" materialDesign:HintAssist.Hint="掉落类型"/>
+                                <Button Command="{Binding ClearPendingFiltersCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Height="38" Padding="12,0" Margin="0,0,0,8" Content="清除筛选"/>
+                            </WrapPanel>
+
+                            <DockPanel Grid.Row="2" Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Command="{Binding UndoLedgerCommand}" IsEnabled="{Binding CanUndoLedger}" Style="{StaticResource MaterialDesignFlatButton}" Width="36" Height="32" ToolTip="撤销最近一步">
+                                        <materialDesign:PackIcon Kind="Undo" Width="18" Height="18"/>
+                                    </Button>
+                                    <Button Command="{Binding RedoLedgerCommand}" IsEnabled="{Binding CanRedoLedger}" Style="{StaticResource MaterialDesignFlatButton}" Width="36" Height="32" ToolTip="恢复最近一步">
+                                        <materialDesign:PackIcon Kind="Redo" Width="18" Height="18"/>
+                                    </Button>
+                                    <Button Content="全选结果" Command="{Binding SelectAllPendingLedgerCommand}"
+                                            Style="{StaticResource MaterialDesignFlatButton}" Height="32" Padding="10,0"/>
+                                    <Button Content="清空选择" Command="{Binding ClearPendingLedgerSelectionCommand}"
+                                            Style="{StaticResource MaterialDesignFlatButton}" Height="32" Padding="10,0"/>
+                                    <Button Content="删除所选" Command="{Binding DeleteSelectedPendingLedgerCommand}"
+                                            Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="6,0,0,0"/>
+                                    <Button Content="导入所选" Command="{Binding ImportSelectedPendingLedgerCommand}"
+                                            Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="6,0,0,0"/>
+                                    <Button Content="导入筛选结果" Command="{Binding ImportAllPendingLedgerCommand}"
+                                            Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="6,0,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding FilteredPendingCount, StringFormat=筛选结果：{0} 条}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding PendingLedgerRecords.Count, StringFormat= / 总计 {0} 条}" Style="{StaticResource Muted}" Margin="6,0,0,0"/>
+                                    <TextBlock Text="{Binding LedgerHistoryStatus}" Style="{StaticResource Muted}" Margin="14,0,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DataGrid Grid.Row="3" ItemsSource="{Binding PendingLedgerView}"
+                                      AutoGenerateColumns="False" IsReadOnly="False" MinHeight="320">
+                                <DataGrid.Columns>
+                                    <DataGridCheckBoxColumn Header="选择" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="54"/>
+                                    <DataGridTextColumn Header="时间" Binding="{Binding RecordTime, StringFormat=MM-dd HH:mm}" Width="96" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="100" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="副本" Binding="{Binding RaidName, UpdateSourceTrigger=PropertyChanged}" Width="150"/>
+                                    <DataGridTextColumn Header="收入来源" Binding="{Binding IncomeSource}" Width="76" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="扫描来源" Binding="{Binding ScanSource}" Width="76" IsReadOnly="True"/>
+                                    <DataGridTemplateColumn Header="收入" Width="90">
+                                        <DataGridTemplateColumn.CellTemplate><DataTemplate><DockPanel><TextBlock Text="+" Foreground="IndianRed" VerticalAlignment="Center"/><TextBox Text="{Binding IncomeGold, UpdateSourceTrigger=PropertyChanged}" Foreground="IndianRed" BorderThickness="0"/></DockPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="支出" Width="90">
+                                        <DataGridTemplateColumn.CellTemplate><DataTemplate><DockPanel><TextBlock Text="-" Foreground="MediumSeaGreen" VerticalAlignment="Center"/><TextBox Text="{Binding ExpenseGold, UpdateSourceTrigger=PropertyChanged}" Foreground="MediumSeaGreen" BorderThickness="0"/></DockPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="本人装备" Binding="{Binding OwnDropSummary}" Width="*" IsReadOnly="True"/>
+                                    <DataGridTemplateColumn Header="特殊掉落" Width="125">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox ItemsSource="{Binding DataContext.RareDropOptions, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                          Text="{Binding SpecialDrop, UpdateSourceTrigger=PropertyChanged}"
+                                                          IsEditable="True"
+                                                          MinWidth="105"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="操作" Width="126" IsReadOnly="True">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Content="导入"
+                                                            Command="{Binding DataContext.ConfirmPendingLedgerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource MaterialDesignFlatButton}" Padding="7,0" Height="28"/>
+                                                    <Button Content="删除"
+                                                            Command="{Binding DataContext.RejectPendingLedgerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource MaterialDesignFlatButton}" Padding="7,0" Height="28"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="手动记账">
                 <Grid Margin="0,18,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.05*"/>
@@ -287,7 +399,6 @@
                                     <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="150"/>
                                     <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
                                     <DataGridTextColumn Header="门派" Binding="{Binding Sect}" Width="80"/>
-                                    <DataGridTextColumn Header="Profile" Binding="{Binding AssignedProfileName}" Width="100"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -298,27 +409,12 @@
                             <TextBlock Text="快速记一笔" Style="{StaticResource SectionTitle}"/>
                             <UniformGrid Columns="2" Margin="0,14,0,0">
                                 <DatePicker SelectedDate="{Binding EntryDate}" Margin="0,0,10,10"/>
-                                <ComboBox ItemsSource="{Binding EntryTypes}" SelectedItem="{Binding SelectedEntryType}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="收入/支出"/>
-                                <ComboBox ItemsSource="{Binding RaidNames}" SelectedItem="{Binding SelectedRaidName}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="副本"/>
-                                <StackPanel Margin="0,0,0,10">
-                                    <TextBlock Text="{Binding SelectedBossName, StringFormat=Boss：{0}}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
-                                    <ItemsControl ItemsSource="{Binding BossDots}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel/>
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Style="{StaticResource BossDotButton}"
-                                                        Command="{Binding DataContext.ToggleBossCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                        CommandParameter="{Binding}"/>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <TextBox Text="{Binding GoldAmount, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="金额"/>
-                                <ComboBox ItemsSource="{Binding RareDropOptions}" SelectedItem="{Binding SelectedRareDrop}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="稀有掉落"/>
+                                <ComboBox ItemsSource="{Binding RaidNames}" SelectedItem="{Binding SelectedRaidName}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="副本全称"/>
+                                <TextBox Text="{Binding GoldAmount, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,10" materialDesign:HintAssist.Hint="金额（+收入 / -支出）"/>
+                                <ComboBox ItemsSource="{Binding IncomeSourceOptions}" SelectedItem="{Binding SelectedManualIncomeSource}" Margin="0,0,0,10" materialDesign:HintAssist.Hint="正数的收入来源"/>
+                                <TextBox Text="{Binding ManualDropDetails, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,10" Height="72" AcceptsReturn="True" TextWrapping="Wrap" materialDesign:HintAssist.Hint="本人装备（每行一件）"/>
+                                <ComboBox ItemsSource="{Binding RareDropOptions}" Text="{Binding SelectedRareDrop, UpdateSourceTrigger=PropertyChanged}"
+                                          IsEditable="True" Margin="0,0,10,10" materialDesign:HintAssist.Hint="特殊掉落"/>
                             </UniformGrid>
                             <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Height="72" TextWrapping="Wrap"
                                      AcceptsReturn="True" materialDesign:HintAssist.Hint="备注"/>
@@ -330,35 +426,59 @@
                 </Grid>
             </TabItem>
 
-<TabItem Header="概览">
+            <TabItem Header="概览">
                 <Grid Margin="0,18,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <UniformGrid Rows="1" Columns="5" Margin="0,0,0,18">
+
+                    <DockPanel Margin="0,0,0,14">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Command="{Binding UndoLedgerCommand}" IsEnabled="{Binding CanUndoLedger}" Style="{StaticResource MaterialDesignFlatButton}" Width="38" Height="38" ToolTip="撤销最近一步">
+                                <materialDesign:PackIcon Kind="Undo" Width="18" Height="18"/>
+                            </Button>
+                            <Button Command="{Binding RedoLedgerCommand}" IsEnabled="{Binding CanRedoLedger}" Style="{StaticResource MaterialDesignFlatButton}" Width="38" Height="38" ToolTip="恢复最近一步">
+                                <materialDesign:PackIcon Kind="Redo" Width="18" Height="18"/>
+                            </Button>
+                            <Button Content="全选账目" Command="{Binding SelectAllOverviewSessionsCommand}" Style="{StaticResource MaterialDesignFlatButton}" Height="38" Padding="10,0"/>
+                            <Button Content="清空选择" Command="{Binding ClearOverviewSelectionCommand}" Style="{StaticResource MaterialDesignFlatButton}" Height="38" Padding="10,0"/>
+                            <Button Content="删除所选" Command="{Binding DeleteSelectedOverviewSessionsCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Height="38" Padding="12,0" Margin="6,0,8,0"/>
+                            <Button Content="查看" Command="{Binding RefreshOverviewRangeCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}" Height="38" Padding="18,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <DatePicker SelectedDate="{Binding OverviewStartDate}" Width="150" materialDesign:HintAssist.Hint="开始日期"/>
+                            <TextBlock Text="至" Margin="10,0" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+                            <DatePicker SelectedDate="{Binding OverviewEndDate}" Width="150" materialDesign:HintAssist.Hint="结束日期"/>
+                            <TextBlock Text="默认显示本周" Margin="14,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <UniformGrid Grid.Row="1" Rows="1" Columns="5" Margin="0,0,0,18">
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <TextBlock Text="收入" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Income, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding Overview.Income, StringFormat=+{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="IndianRed"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <TextBlock Text="支出" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Expense, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding Overview.Expense, StringFormat=-{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="MediumSeaGreen"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
-                                <TextBlock Text="净收入" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.Net, StringFormat={}{0:0.##} 金}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="结算" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding OverviewNetText}" FontSize="22" FontWeight="Bold" Foreground="{Binding OverviewNetBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
-                                <TextBlock Text="掉落" Style="{StaticResource Muted}"/>
-                                <TextBlock Text="{Binding Overview.RareDropCount}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="结算场次" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding Overview.EntryCount}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
@@ -369,19 +489,61 @@
                         </Border>
                     </UniformGrid>
 
-                    <Border Grid.Row="1" Style="{StaticResource Card}">
-                        <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="日期" Binding="{Binding Date, StringFormat=MM-dd}" Width="80"/>
-                                <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
-                                <DataGridTextColumn Header="副本" Binding="{Binding RaidName}" Width="150"/>
-                                <DataGridTextColumn Header="Boss" Binding="{Binding BossName}" Width="120"/>
-                                <DataGridTextColumn Header="类型" Binding="{Binding EntryType}" Width="80"/>
-                                <DataGridTextColumn Header="金额" Binding="{Binding Gold}" Width="90"/>
-                                <DataGridTextColumn Header="掉落" Binding="{Binding RareDrop}" Width="90"/>
-                                <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding OverviewDays}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Expander IsExpanded="True" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                                            <Expander.Header>
+                                                <DockPanel Margin="16,12">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Style="{StaticResource Muted}"/>
+                                                    <TextBlock Text="{Binding Date, StringFormat=yyyy-MM-dd dddd}" FontSize="16" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                </DockPanel>
+                                            </Expander.Header>
+                                            <DataGrid ItemsSource="{Binding Sessions}" AutoGenerateColumns="False" IsReadOnly="True"
+                                                      HeadersVisibility="Column" RowDetailsVisibilityMode="Collapsed"
+                                                      MouseDoubleClick="OverviewSessionGrid_MouseDoubleClick" Margin="12,0,12,12">
+                                                <DataGrid.Columns>
+                                                    <DataGridCheckBoxColumn Header="选择" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="54"/>
+                                                    <DataGridTextColumn Header="时间" Binding="{Binding Date, StringFormat=HH:mm}" Width="72"/>
+                                                    <DataGridTextColumn Header="角色" Binding="{Binding CharacterName}" Width="120"/>
+                                                    <DataGridTextColumn Header="副本" Binding="{Binding RaidName}" Width="*"/>
+                                                    <DataGridTextColumn Header="收入来源" Binding="{Binding IncomeSource}" Width="82"/>
+                                                    <DataGridTextColumn Header="扫描来源" Binding="{Binding ScanSource}" Width="82"/>
+                                                    <DataGridTemplateColumn Header="收入" Width="110">
+                                                        <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding IncomeText}" Foreground="IndianRed"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                                    </DataGridTemplateColumn>
+                                                    <DataGridTemplateColumn Header="支出" Width="110">
+                                                        <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding ExpenseText}" Foreground="MediumSeaGreen"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                                    </DataGridTemplateColumn>
+                                                    <DataGridTemplateColumn Header="结算" Width="120">
+                                                        <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding NetText}" Foreground="{Binding NetBrush}" FontWeight="SemiBold"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                                    </DataGridTemplateColumn>
+                                                </DataGrid.Columns>
+                                                <DataGrid.RowDetailsTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="18,8,18,14">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                            <StackPanel>
+                                                                <TextBlock Text="自己的装备" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                                <TextBlock Text="{Binding DropDetailsText}" Margin="0,5,18,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1">
+                                                                <TextBlock Text="特殊掉落" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                                <TextBlock Text="{Binding SpecialDrop, TargetNullValue=无}" Margin="0,5,0,10" TextWrapping="Wrap"/>
+                                                                <TextBlock Text="{Binding Note}" Style="{StaticResource Muted}"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </DataGrid.RowDetailsTemplate>
+                                            </DataGrid>
+                                        </Expander>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
             </TabItem>

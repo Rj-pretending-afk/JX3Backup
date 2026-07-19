@@ -109,6 +109,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string gamePath = string.Empty;
 
+    public bool HasValidGamePath => _scanner.IsValidGameRoot(GamePath);
+    public Visibility ScanRootsVisibility => HasValidGamePath ? Visibility.Collapsed : Visibility.Visible;
+
     [ObservableProperty]
     private string syncFolder = string.Empty;
 
@@ -241,6 +244,12 @@ public sealed partial class MainViewModel : ObservableObject
         ScanGamePaths();
         RefreshHostRoleAdmin();
         ScreenshotManager.Initialize(GamePath);
+    }
+
+    partial void OnGamePathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasValidGamePath));
+        OnPropertyChanged(nameof(ScanRootsVisibility));
     }
 
     public void SaveAndDispose(double? windowWidth = null, double? windowHeight = null)
@@ -508,7 +517,14 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        GamePath = dialog.SelectedPath;
+        var normalized = _scanner.NormalizeGameRoot(dialog.SelectedPath);
+        if (normalized is null)
+        {
+            MessageBox.Show("所选目录不是有效的剑网3根目录；必须同时包含 bin\\zhcn_hd 和 userdata。", "路径无效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        GamePath = normalized;
         _settingsService.Settings.GamePath = GamePath;
         _settingsService.Save();
         ScanCharacters();
@@ -539,16 +555,19 @@ public sealed partial class MainViewModel : ObservableObject
     private void ScanGamePaths()
     {
         ScanRoots.Clear();
+        if (_scanner.NormalizeGameRoot(GamePath) is { } currentRoot)
+        {
+            GamePath = currentRoot;
+            _settingsService.Settings.GamePath = currentRoot;
+            _settingsService.Save();
+            ScanCharacters();
+            ScreenshotManager.UpdateGamePath(GamePath);
+            return;
+        }
+
         foreach (var root in _scanner.FindGameRoots(GamePath))
         {
             ScanRoots.Add(root);
-        }
-
-        if (string.IsNullOrWhiteSpace(GamePath) && ScanRoots.FirstOrDefault() is { } firstRoot)
-        {
-            GamePath = firstRoot;
-            _settingsService.Settings.GamePath = firstRoot;
-            _settingsService.Save();
         }
 
         ScanCharacters();
@@ -590,7 +609,15 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        GamePath = root;
+        var normalized = _scanner.NormalizeGameRoot(root);
+        if (normalized is null)
+        {
+            MessageBox.Show("该目录缺少 bin\\zhcn_hd 或 userdata，不能作为游戏路径。", "路径无效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        GamePath = normalized;
+        ScanRoots.Clear();
         _settingsService.Settings.GamePath = root;
         _settingsService.Save();
         ScanCharacters();

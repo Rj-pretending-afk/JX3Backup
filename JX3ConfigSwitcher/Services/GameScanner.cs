@@ -35,17 +35,58 @@ public sealed class GameScanner
         roots.AddRange(_registryPathProvider().SelectMany(ExpandCandidatePath));
         var found = roots
             .Where(path => Directory.Exists(path))
-            .Select(Path.GetFullPath)
+            .Select(NormalizeGameRoot)
+            .Where(path => path is not null)
+            .Select(path => path!)
             // 排除盘符根目录（如 "G:\"）：注册表路径往上翻会翻到盘根，盘根下深处有 userdata 就会被误当游戏根，
             // 而且 OrderBy 后 "G:\" 还排在 "G:\JX3" 前面被默认选中，导致扫到一堆无关目录、读到 0 个角色。
             .Where(path => !IsDriveRoot(path))
-            .Where(path => FindUserDataDirectory(path) is not null)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path)
             .ToList();
 
         return found;
     }
+
+    public bool IsValidGameRoot(string? path) => NormalizeGameRoot(path) is not null;
+
+    public string? NormalizeGameRoot(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        var current = File.Exists(fullPath) ? Path.GetDirectoryName(fullPath) : fullPath;
+        for (var depth = 0; depth < 6 && !string.IsNullOrWhiteSpace(current); depth++)
+        {
+            if (HasRequiredClientLayout(current))
+            {
+                return Path.GetFullPath(current);
+            }
+
+            current = Directory.GetParent(current)?.FullName;
+        }
+
+        foreach (var zhcnHd in FindDirectoriesNamed(fullPath, "zhcn_hd", maxDepth: 4))
+        {
+            var bin = Directory.GetParent(zhcnHd);
+            var root = bin?.Name.Equals("bin", StringComparison.OrdinalIgnoreCase) == true
+                ? bin.Parent?.FullName
+                : null;
+            if (!string.IsNullOrWhiteSpace(root) && HasRequiredClientLayout(root))
+            {
+                return Path.GetFullPath(root);
+            }
+        }
+
+        return null;
+    }
+
+    private bool HasRequiredClientLayout(string root) =>
+        Directory.Exists(Path.Combine(root, "bin", "zhcn_hd"))
+        && FindUserDataDirectory(root) is not null;
 
     private static bool IsDriveRoot(string path)
     {

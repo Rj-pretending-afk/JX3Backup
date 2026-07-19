@@ -396,7 +396,7 @@ public sealed class ShellProfileStore
 
     private SqliteConnection Open()
     {
-        var connection = new SqliteConnection($"Data Source={_databasePath}");
+        var connection = new SqliteConnection($"Data Source={_databasePath};Pooling=False");
         connection.Open();
         return connection;
     }

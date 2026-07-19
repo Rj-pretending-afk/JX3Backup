@@ -55,6 +55,19 @@ public partial class MainWindow : Window
 
         ReloadShellProfiles();
 
+        if (_backupViewModel is not null)
+        {
+            _backupViewModel.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ViewModels.MainViewModel.HasValidGamePath)
+                    && _backupViewModel.HasValidGamePath)
+                {
+                    ModuleTabs.SelectedIndex = 0;
+                }
+            };
+            ModuleTabs.SelectedIndex = _backupViewModel.HasValidGamePath ? 0 : 5;
+        }
+
         StateChanged += (_, _) =>
             MaxIcon.Kind = WindowState == WindowState.Maximized
                 ? PackIconKind.WindowRestore
@@ -66,6 +79,13 @@ public partial class MainWindow : Window
     {
         if (!ReferenceEquals(e.OriginalSource, ModuleTabs))
         {
+            return;
+        }
+
+        if (_backupViewModel is { HasValidGamePath: false }
+            && ModuleTabs.SelectedItem is TabItem { Header: not "设置" })
+        {
+            ModuleTabs.SelectedIndex = 5;
             return;
         }
 

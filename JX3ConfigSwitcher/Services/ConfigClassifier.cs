@@ -30,7 +30,10 @@ public sealed class ConfigClassifier
             new(ConfigModule.ActionButtons, "技能/动作按钮", "高风险：ActionBar 技能摆放（合并写入）", includeHighRisk, true),
             new(ConfigModule.FullDump, "完整 dump", "高风险：完整 userpreferences，内含界面/按键/动作栏", includeHighRisk, true),
             new(ConfigModule.MingYiPlugin, "茗伊插件配置", "interface/my#data 各账户 config（不含缓存/聊天记录）", true, false),
-            new(ConfigModule.JianXinPlugin, "剑心插件配置", "interface/JX#DATA 整个目录", true, false)
+            new(ConfigModule.JianXinPlugin, "剑心插件配置", "interface/JX#DATA 整个目录", true, false),
+            new(ConfigModule.LuMingPlugin, "鹿鸣插件配置", "interface/lm#data 各账户 config（不含邮件记录）", true, false),
+            new(ConfigModule.SgPlugin, "SG 插件数据", "interface/SG#data 原始数据；可完整备份恢复", true, false),
+            new(ConfigModule.LocalGameSettings, "客户端画面/声音", "全局画面、窗口和声音设置；不备份登录账号", true, false)
         };
     }
 
