@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using JX3ConfigSwitcher.Services;
 
 namespace JX3ConfigSwitcher.Ledger;
 
@@ -56,6 +57,14 @@ public sealed record BossLockoutRecord(
     DateTime ClearedAt,
     DateTime ResetAt);
 
+public sealed record PendingLedgerCandidateRecord(
+    long ProfileId,
+    MingYiGkpLedgerRecord Record,
+    string RaidName,
+    decimal IncomeGold,
+    decimal ExpenseGold,
+    string SpecialDrop);
+
 public sealed class BossDotViewModel
 {
     public BossDotViewModel(string bossName, bool isCleared)
@@ -90,6 +99,13 @@ public static class RaidBossCatalog
 {
     public static IReadOnlyList<string> QuickEntryRaids { get; } =
     [
+        "10人普通洛阳之战",
+        "25人普通洛阳之战",
+        "25人英雄洛阳之战",
+        "南山马场·5人英雄",
+        "昊渊极·5人英雄",
+        "玄元观·5人英雄",
+        "大阳津·5人英雄",
         "25人普通阆风悬城",
         "25人英雄阆风悬城",
         "25人挑战阆风悬城·元心殿",
@@ -100,6 +116,7 @@ public static class RaidBossCatalog
 
     public static IReadOnlyList<string> CurrentRaids { get; } =
     [
+        "洛阳之战",
         "会战弓月城",
         "缚罪之渊",
         "阆风悬城",
@@ -110,6 +127,14 @@ public static class RaidBossCatalog
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Bosses { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
+        ["南山马场·5人英雄"] = ["卢敬恒", "阿孜娅", "宓萱"],
+        ["昊渊极·5人英雄"] = ["火鸢兽", "疙瘩", "四月初吉"],
+        ["玄元观·5人英雄"] = ["应天尺", "玉在香", "韦人杰"],
+        ["大阳津·5人英雄"] = ["烛鳞官", "阿史德不赛音", "晏厄 晏灾"],
+        ["洛阳之战"] = ["突利和顺", "田承嗣", "伊曼·寂夜、伊曼·逐焰", "阿史那承庆", "史朝义"],
+        ["10人普通洛阳之战"] = ["突利和顺", "田承嗣", "伊曼·寂夜、伊曼·逐焰", "阿史那承庆", "史朝义"],
+        ["25人普通洛阳之战"] = ["突利和顺", "田承嗣", "伊曼·寂夜、伊曼·逐焰", "阿史那承庆", "史朝义"],
+        ["25人英雄洛阳之战"] = ["突利和顺", "田承嗣", "伊曼·寂夜、伊曼·逐焰", "阿史那承庆", "史朝义"],
         ["会战弓月城"] = ["巴图仁钦", "竭勒", "图南子", "叶葵", "尹雪尘"],
         ["缚罪之渊"] = ["阿里曼幻身", "阿萨辛"],
         ["阆风悬城"] = ["笑妆娘", "唐醉", "柳公子", "阿史", "唐怀仁"],
@@ -124,16 +149,16 @@ public static class RaidBossCatalog
         ["其他"] = ["整场"]
     };
 
-    public static DateTime GetWeeklyReset(DateTime value)
+    public static DateTime GetNextReset(DateTime value, string raidName)
     {
-        var local = value.Date;
-        var daysUntilMonday = ((int)DayOfWeek.Monday - (int)local.DayOfWeek + 7) % 7;
-        if (daysUntilMonday == 0)
+        var weekStart = WeeklyCdService.GetWeekStart(value);
+        if (raidName.Contains("10人", StringComparison.OrdinalIgnoreCase))
         {
-            daysUntilMonday = 7;
+            var fridayReset = weekStart.AddDays(4);
+            return value < fridayReset ? fridayReset : weekStart.AddDays(7);
         }
 
-        return local.AddDays(daysUntilMonday);
+        return weekStart.AddDays(7);
     }
 
     public static string FirstBossFor(string raidName) =>

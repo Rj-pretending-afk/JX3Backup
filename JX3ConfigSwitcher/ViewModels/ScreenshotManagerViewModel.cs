@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -15,13 +17,31 @@ using MessageBox = JX3ConfigSwitcher.Views.AppDialog;
 
 namespace JX3ConfigSwitcher.ViewModels;
 
-public sealed record ScreenshotItem(
-    string FilePath,
-    string FileName,
-    DateTime ModifiedAt,
-    long Size,
-    BitmapSource Thumbnail)
+public sealed class ScreenshotItem : ObservableObject
 {
+    private BitmapSource? _thumbnail;
+
+    public ScreenshotItem(string filePath, string fileName, DateTime modifiedAt, long size, BitmapSource? thumbnail = null)
+    {
+        FilePath = filePath;
+        FileName = fileName;
+        ModifiedAt = modifiedAt;
+        Size = size;
+        _thumbnail = thumbnail;
+    }
+
+    public string FilePath { get; }
+    public string FileName { get; }
+    public DateTime ModifiedAt { get; }
+    public long Size { get; }
+
+    /// <summary>缩略图在后台线程解码后回填；没解码完之前是 null（界面先显示占位底色）。</summary>
+    public BitmapSource? Thumbnail
+    {
+        get => _thumbnail;
+        set => SetProperty(ref _thumbnail, value);
+    }
+
     public string SizeText => Size < 1024 * 1024
         ? $"{Size / 1024d:0} KB"
         : $"{Size / 1024d / 1024d:0.0} MB";
@@ -34,7 +54,14 @@ public sealed partial class ScreenshotManagerViewModel : ObservableObject
         ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"
     };
 
+    // 列表里缩略图只显示 88×66，解码到 176 宽足够（留 2 倍给高 DPI）。
+    private const int ThumbnailDecodeWidth = 176;
+
     private readonly SettingsService _settingsService;
+    private readonly Dictionary<string, (DateTime ModifiedAt, long Size, BitmapSource Thumbnail)> _thumbnailCache =
+        new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _thumbnailLoad;
+    private bool _pendingInitialLoad;
     private string _gamePath = string.Empty;
 
     public ScreenshotManagerViewModel(SettingsService settingsService)
@@ -79,7 +106,17 @@ public sealed partial class ScreenshotManagerViewModel : ObservableObject
             ScreenshotDirectory = FindScreenshotDirectory(_gamePath) ?? string.Empty;
         }
 
-        Refresh();
+        // 启动时不读截图：几百张图同步解码会让整个程序卡好几秒。等第一次打开「截图管理」再读。
+        _pendingInitialLoad = true;
+    }
+
+    /// <summary>截图页第一次显示时调用：把启动时推迟的读取补上。之后的调用是空操作。</summary>
+    public void EnsureLoaded()
+    {
+        if (_pendingInitialLoad)
+        {
+            Refresh();
+        }
     }
 
     public void UpdateGamePath(string gamePath)
@@ -93,7 +130,20 @@ public sealed partial class ScreenshotManagerViewModel : ObservableObject
 
     partial void OnSelectedScreenshotChanged(ScreenshotItem? value)
     {
-        PreviewSource = value is null ? null : LoadBitmap(value.FilePath, 0);
+        BitmapSource? preview = null;
+        if (value is not null)
+        {
+            try
+            {
+                preview = LoadBitmap(value.FilePath, 0);
+            }
+            catch
+            {
+                // 列表是先列文件、后解码的：选中的可能是一张打不开的图（比如游戏还在写）。预览留空，不让程序崩。
+            }
+        }
+
+        PreviewSource = preview;
         Zoom = 1;
         OnPropertyChanged(nameof(SelectedIndex));
         OnPropertyChanged(nameof(PositionText));
@@ -156,39 +206,137 @@ public sealed partial class ScreenshotManagerViewModel : ObservableObject
     [RelayCommand]
     public void Refresh()
     {
+        _pendingInitialLoad = false;
+        _thumbnailLoad?.Cancel();
+        _thumbnailLoad = null;
+
         var selectedPath = SelectedScreenshot?.FilePath;
         Screenshots.Clear();
         if (!Directory.Exists(ScreenshotDirectory))
         {
+            _thumbnailCache.Clear();
             SelectedScreenshot = null;
             StatusMessage = "截图目录不存在。";
             return;
         }
 
+        // 这里只列文件（很快）；缩略图在后台解码后逐张回填，界面不等它。
+        var files = new List<FileInfo>();
         foreach (var path in SafeFiles(ScreenshotDirectory)
-                     .Where(path => SupportedExtensions.Contains(Path.GetExtension(path)))
-                     .OrderByDescending(File.GetLastWriteTime))
+                     .Where(path => SupportedExtensions.Contains(Path.GetExtension(path))))
         {
             try
             {
                 var info = new FileInfo(path);
-                Screenshots.Add(new ScreenshotItem(
-                    path,
-                    info.Name,
-                    info.LastWriteTime,
-                    info.Length,
-                    LoadBitmap(path, 220)));
+                _ = info.Length;
+                files.Add(info);
             }
             catch
             {
-                // Ignore incomplete or unsupported image files while the game is still writing them.
+                // Ignore files that vanish or are unreadable while the game is still writing them.
             }
+        }
+
+        var missing = new List<ScreenshotItem>();
+        var alive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var info in files.OrderByDescending(info => info.LastWriteTime))
+        {
+            alive.Add(info.FullName);
+            var cached = _thumbnailCache.TryGetValue(info.FullName, out var entry)
+                         && entry.ModifiedAt == info.LastWriteTime
+                         && entry.Size == info.Length
+                ? entry.Thumbnail
+                : null;
+            var item = new ScreenshotItem(info.FullName, info.Name, info.LastWriteTime, info.Length, cached);
+            Screenshots.Add(item);
+            if (cached is null)
+            {
+                missing.Add(item);
+            }
+        }
+
+        foreach (var stale in _thumbnailCache.Keys.Where(key => !alive.Contains(key)).ToList())
+        {
+            _thumbnailCache.Remove(stale);
         }
 
         SelectedScreenshot = Screenshots.FirstOrDefault(item => string.Equals(item.FilePath, selectedPath, StringComparison.OrdinalIgnoreCase))
             ?? Screenshots.FirstOrDefault();
         StatusMessage = $"已读取 {Screenshots.Count} 张截图。";
         OnPropertyChanged(nameof(PositionText));
+        StartThumbnailLoad(missing);
+    }
+
+    private void StartThumbnailLoad(IReadOnlyList<ScreenshotItem> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var source = new CancellationTokenSource();
+        _thumbnailLoad = source;
+        var token = source.Token;
+        // 界面线程的上下文只在消息循环里才有；拿不到时退回应用的 Dispatcher（单测里两者都没有，就不回填列表）。
+        var context = SynchronizationContext.Current
+            ?? (Application.Current is { } app
+                ? new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher)
+                : null);
+        _ = Task.Run(() =>
+        {
+            // 最多 3 路并行：填得够快，又不会把 CPU 占满影响正在运行的游戏。
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 3 };
+            Parallel.ForEach(items, options, (item, state) =>
+            {
+                if (token.IsCancellationRequested)
+                {
+                    state.Stop();
+                    return;
+                }
+
+                BitmapSource? thumbnail = null;
+                try
+                {
+                    thumbnail = LoadBitmap(item.FilePath, ThumbnailDecodeWidth);
+                }
+                catch
+                {
+                    // 游戏还在写的半张图、或解码不了的文件：下面把它从列表里拿掉（和以前同步读取时的行为一致）。
+                }
+
+                if (thumbnail is not null)
+                {
+                    // 位图已 Freeze，可以跨线程；属性变更通知由 WPF 绑定自动切回界面线程。
+                    item.Thumbnail = thumbnail;
+                }
+
+                // 列表和缓存只在界面线程读写。
+                context?.Post(_ =>
+                {
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (thumbnail is not null)
+                    {
+                        // 下次刷新（删除/裁剪后）不用重新解码没变的图。
+                        _thumbnailCache[item.FilePath] = (item.ModifiedAt, item.Size, thumbnail);
+                        return;
+                    }
+
+                    var wasSelected = ReferenceEquals(SelectedScreenshot, item);
+                    Screenshots.Remove(item);
+                    if (wasSelected)
+                    {
+                        SelectedScreenshot = Screenshots.FirstOrDefault();
+                    }
+
+                    StatusMessage = $"已读取 {Screenshots.Count} 张截图。";
+                    OnPropertyChanged(nameof(PositionText));
+                }, null);
+            });
+        }, token);
     }
 
     [RelayCommand]

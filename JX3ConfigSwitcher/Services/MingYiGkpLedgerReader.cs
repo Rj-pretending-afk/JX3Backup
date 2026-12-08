@@ -23,13 +23,19 @@ public sealed record MingYiGkpLedgerRecord(
     string CharacterName,
     string Server,
     string Summary,
-    string IncomeSource = "工资",
-    string ScanSource = "聊天");
+    string IncomeSource = "副本收入",
+    string ScanSource = "聊天",
+    IReadOnlyList<MingYiLedgerEvidence>? Evidence = null,
+    int? MapId = null);
 
 public sealed record MingYiOwnDrop(string ItemName, decimal Gold, string Source);
+public sealed record MingYiLedgerEvidence(DateTime Time, string MessageType, string Talker, string Text);
+public sealed record MingYiAccountIdentity(string GlobalId, string LoginAccount, string CharacterName, string Server);
 
 public sealed class MingYiGkpLedgerReader
 {
+    private static readonly Lazy<DungeonCatalog> Catalog = new(DungeonCatalog.Load);
+    private static readonly Lazy<DungeonNameResolver> Names = new(() => new DungeonNameResolver(Catalog.Value));
     private static readonly Regex GkpFilePattern = new(
         @"^(?<date>\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2})_(?<raid>.+)\.gkp\.jx3dat$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -50,12 +56,28 @@ public sealed class MingYiGkpLedgerReader
         @"将\[(?<item>[^\]]+)\]以\[(?:(?<brick>\d+)金砖)?(?<gold>\d+)金\]记录给了\[(?<buyer>[^\]]+)\]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex LeaderRecordPattern = new(
+        @"\[(?<recorder>[^\]]+)\]将\[(?<item>[^\]]+)\]以\[(?:(?<brick>\d+)金砖)?(?<gold>\d+)金\]记录给了\[(?<buyer>[^\]]+)\]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex MoneyDisplayPattern = new(
+        "text=\\\"(?<amount>\\d+)\\\"[^>]*name=\\\"Text_(?<unit>Gold|Silver|Copper)\\\"",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex AuctionPattern = new(
         @"\[(?<item>[^\]]+)\]开始拍卖",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex DistributedPattern = new(
         @"分配者将：\[(?<item>[^\]]+)\]分配给(?<buyer>[^。\r\n]+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex RaidAppendPattern = new(
+        @"于\s*(?<raid>[^\r\n]+?)\s*向团队里追加了\[",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex RaidEntryPattern = new(
+        @"进入了(?<raid>[^\r\n]+)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public IReadOnlyList<MingYiGkpLedgerRecord> ReadAll(
@@ -98,17 +120,45 @@ public sealed class MingYiGkpLedgerReader
         return index <= 0 ? accountDirectoryName : accountDirectoryName[..index];
     }
 
+    public static MingYiAccountIdentity ReadAccountIdentity(string accountDirectory)
+    {
+        var folderAccount = NormalizeAccount(Path.GetFileName(accountDirectory));
+        var metadata = ReadAccountMetadata(accountDirectory, folderAccount);
+        return new MingYiAccountIdentity(metadata.GlobalId, metadata.LoginAccount, metadata.CharacterName, metadata.Server);
+    }
+
     private static IReadOnlyList<MingYiGkpLedgerRecord> ReadAccount(
         string accountDirectory,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>>? accountCharacterNames,
         bool includeGkpHints)
     {
+        var restrictToAssignedCharacters = accountCharacterNames is not null;
         var accountName = Path.GetFileName(accountDirectory);
         var account = NormalizeAccount(accountName);
         var metadata = ReadAccountMetadata(accountDirectory, account);
         var ownerAccount = string.IsNullOrWhiteSpace(metadata.LoginAccount) ? account : metadata.LoginAccount;
         accountCharacterNames ??= new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
         var characterNames = ResolveCharacterNames(account, accountName, metadata, accountCharacterNames);
+        if (!restrictToAssignedCharacters && !string.IsNullOrWhiteSpace(metadata.CharacterName))
+        {
+            characterNames = characterNames
+                .Append(metadata.CharacterName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        if (restrictToAssignedCharacters && characterNames.Count == 0)
+        {
+            return Array.Empty<MingYiGkpLedgerRecord>();
+        }
+
+        var metadataCharacter = NormalizeCharacterName(metadata.CharacterName);
+        if (restrictToAssignedCharacters
+            && !string.IsNullOrWhiteSpace(metadataCharacter)
+            && !MatchesOwnCharacter(metadataCharacter, characterNames))
+        {
+            return Array.Empty<MingYiGkpLedgerRecord>();
+        }
+
         var chatRows = ReadChatRows(Path.Combine(accountDirectory, "userdata", "chat_log"));
         var hints = includeGkpHints
             ? ReadGkpHints(Path.Combine(accountDirectory, "userdata", "gkp"))
@@ -116,33 +166,43 @@ public sealed class MingYiGkpLedgerReader
         var chatSettlements = ReadChatSettlements(
             account,
             metadata,
-            characterNames ?? Array.Empty<string>(),
+            characterNames,
             chatRows,
             hints)
+            .Where(record => !restrictToAssignedCharacters || MatchesOwnCharacter(record.CharacterName, characterNames))
             .Select(record => record with { Account = ownerAccount })
             .ToList();
-        var otherIncome = ReadOtherIncome(
-                account,
-                metadata,
-                characterNames ?? Array.Empty<string>(),
-                chatRows)
+        var raidActivityWindows = FindRaidActivityWindows(chatRows);
+        var openRaidRecords = ReadOpenRaidActivities(
+                account, metadata, characterNames, chatRows, raidActivityWindows)
+            .Where(record => !restrictToAssignedCharacters || MatchesOwnCharacter(record.CharacterName, characterNames))
             .Select(record => record with { Account = ownerAccount })
             .ToList();
+        var canAttributeAccountMoney = !restrictToAssignedCharacters
+            || !string.IsNullOrWhiteSpace(metadataCharacter)
+            || characterNames.Count == 1;
+        var otherIncome = canAttributeAccountMoney
+            ? ReadOtherIncome(account, metadata, characterNames, chatRows, raidActivityWindows)
+                .Where(record => !restrictToAssignedCharacters || MatchesOwnCharacter(record.CharacterName, characterNames))
+                .Select(record => record with { Account = ownerAccount })
+                .ToList()
+            : [];
         if (!includeGkpHints)
         {
-            return chatSettlements.Concat(otherIncome).ToList();
+            return chatSettlements.Concat(openRaidRecords).Concat(otherIncome).ToList();
         }
 
         // GKP 文件名只用于给已确认的聊天结算补充副本名。单独按 GKP 时间窗生成记录会让同一段
         // 聊天金额被多个旧 GKP 文件重复认领，不能作为可靠账目来源。
-        return chatSettlements.Concat(otherIncome).ToList();
+        return chatSettlements.Concat(openRaidRecords).Concat(otherIncome).ToList();
     }
 
     private static IReadOnlyList<MingYiGkpLedgerRecord> ReadOtherIncome(
         string account,
         GkpAccountMetadata metadata,
         IReadOnlyCollection<string> characterNames,
-        IReadOnlyList<ChatRow> chatRows)
+        IReadOnlyList<ChatRow> chatRows,
+        IReadOnlyList<RaidActivityWindow> raidActivityWindows)
     {
         var summaries = chatRows
             .Where(row => SummaryPattern.IsMatch(row.Text))
@@ -157,9 +217,13 @@ public sealed class MingYiGkpLedgerReader
             .SelectMany(row => MoneyPattern.Matches(row.Text).Select(match => new
             {
                 row.Time,
-                Gold = ReadCopper(match)
+                Gold = ReadMoneyGold(row, match)
             }))
             .Where(change => change.Gold > 0)
+            // 拍团进行中会连续产生 Boss 基础金钱和临时分配款。这些不是角色的“其他收入”，
+            // 必须等最终结算摘要；否则用户会先看到一小部分收入，结算后又多出一车。
+            .Where(change => !raidActivityWindows.Any(window =>
+                change.Time >= window.StartedAt && change.Time <= window.EndedAt))
             // 结算可能即时到账，也可能叠加补贴或稍后邮寄；摘要后的金钱消息不能用于推导工资或其他收入。
             .Where(change => !summaries.Any(summary =>
                 (change.Time >= summary.Time && change.Time <= summary.Time.AddMinutes(5))
@@ -179,12 +243,15 @@ public sealed class MingYiGkpLedgerReader
             roleName = characterNames.FirstOrDefault() ?? string.Empty;
         }
 
-        return groups.Select(group => new MingYiGkpLedgerRecord(
+        return groups.Select(group =>
+        {
+            var incomeGold = decimal.Truncate(group.Sum(item => item.Gold));
+            return new MingYiGkpLedgerRecord(
             $"{account}:chat-money:{group[0].Time.Date.Ticks}",
             account,
             "其他收入",
             group[^1].Time,
-            group.Sum(item => item.Gold),
+            incomeGold,
             0,
             0,
             0,
@@ -193,8 +260,170 @@ public sealed class MingYiGkpLedgerReader
             roleName,
             metadata.Server,
             $"普通金钱变化 {group.Count} 笔",
-            "其他",
-            "聊天")).ToList();
+            "其他收入",
+            "聊天",
+            [new MingYiLedgerEvidence(group[^1].Time, "MSG_MONEY", string.Empty,
+                $"普通金钱变化 {group.Count} 笔，共 {incomeGold:0} 金")]);
+        }).Where(record => record.IncomeGold > 0).ToList();
+    }
+
+    private static IReadOnlyList<RaidActivityWindow> FindRaidActivityWindows(IReadOnlyList<ChatRow> chatRows)
+    {
+        var markers = chatRows
+            .SelectMany(row =>
+            {
+                var append = RaidAppendPattern.Match(row.Text);
+                var entry = RaidEntryPattern.Match(row.Text);
+                if (append.Success)
+                {
+                    return new[] { new RaidActivityMarker(row.Time, append.Groups["raid"].Value.Trim(), false) };
+                }
+                if (entry.Success)
+                {
+                    return new[] { new RaidActivityMarker(row.Time, entry.Groups["raid"].Value.Trim(), true) };
+                }
+                return Array.Empty<RaidActivityMarker>();
+            })
+            .Where(item => !string.IsNullOrWhiteSpace(item.RaidName))
+            .OrderBy(item => item.Time)
+            .ToList();
+        if (markers.Count == 0)
+        {
+            return [];
+        }
+
+        var summaries = chatRows.Where(row => SummaryPattern.IsMatch(row.Text)).OrderBy(row => row.Time).ToList();
+        var latestChat = chatRows.Count == 0 ? DateTime.MinValue : chatRows.Max(row => row.Time);
+        var clusters = new List<List<RaidActivityMarker>>();
+        foreach (var marker in markers)
+        {
+            var current = clusters.LastOrDefault();
+            if (current is not null
+                && string.Equals(current[^1].RaidName, marker.RaidName, StringComparison.OrdinalIgnoreCase)
+                && marker.Time <= current[^1].Time.AddHours(6))
+            {
+                current.Add(marker);
+            }
+            else
+            {
+                clusters.Add([marker]);
+            }
+        }
+
+        var windows = new List<RaidActivityWindow>();
+        for (var index = 0; index < clusters.Count; index++)
+        {
+            var cluster = clusters[index];
+            var anchor = cluster[0];
+            var startedAt = anchor.IsEntry ? anchor.Time : anchor.Time.AddHours(-4);
+            var endedAtLimit = latestChat < anchor.Time.AddHours(6) ? latestChat : anchor.Time.AddHours(6);
+
+            // Different raids can be recorded less than an hour apart. Split their activity windows at the
+            // midpoint so purchases from the next raid are not reused by the previous open raid.
+            if (index > 0)
+            {
+                var previousMarker = clusters[index - 1][^1];
+                var boundary = anchor.IsEntry
+                    ? anchor.Time
+                    : previousMarker.Time.AddTicks((anchor.Time - previousMarker.Time).Ticks / 2);
+                if (boundary > startedAt)
+                {
+                    startedAt = boundary;
+                }
+            }
+            if (index + 1 < clusters.Count)
+            {
+                var nextMarker = clusters[index + 1][0];
+                var boundary = nextMarker.IsEntry
+                    ? nextMarker.Time.AddSeconds(-1)
+                    : cluster[^1].Time.AddTicks((nextMarker.Time - cluster[^1].Time).Ticks / 2);
+                if (boundary < endedAtLimit)
+                {
+                    endedAtLimit = boundary;
+                }
+            }
+
+            // 有些团长在结算摘要之后才用“追加团队资金”修正尾款，所以摘要需要在标记前后双向匹配。
+            // 优先使用标记后的摘要；没有时再接受两小时内最接近的前置摘要。
+            var settlement = summaries
+                .Where(row => row.Time >= startedAt
+                    && row.Time <= endedAtLimit
+                    && row.Time >= anchor.Time.AddHours(-2))
+                .OrderBy(row => row.Time < anchor.Time ? 1 : 0)
+                .ThenBy(row => Math.Abs((row.Time - anchor.Time).TotalSeconds))
+                .FirstOrDefault();
+            var previousSummary = summaries.LastOrDefault(row => row.Time < anchor.Time
+                && !ReferenceEquals(row, settlement));
+            if (previousSummary is not null && previousSummary.Time >= startedAt)
+            {
+                startedAt = previousSummary.Time.AddSeconds(1);
+            }
+
+            var endedAt = settlement is null
+                ? endedAtLimit
+                : (settlement.Time > cluster[^1].Time ? settlement.Time : cluster[^1].Time).AddMinutes(5);
+            if (endedAt > endedAtLimit)
+            {
+                endedAt = endedAtLimit;
+            }
+            if (endedAt < startedAt)
+            {
+                endedAt = startedAt;
+            }
+            windows.Add(new RaidActivityWindow(anchor.Time, startedAt, endedAt, anchor.RaidName, settlement is not null));
+        }
+
+        return windows;
+    }
+
+    private static IReadOnlyList<MingYiGkpLedgerRecord> ReadOpenRaidActivities(
+        string account,
+        GkpAccountMetadata metadata,
+        IReadOnlyCollection<string> characterNames,
+        IReadOnlyList<ChatRow> chatRows,
+        IReadOnlyList<RaidActivityWindow> raidActivityWindows)
+    {
+        var result = new List<MingYiGkpLedgerRecord>();
+        foreach (var activity in raidActivityWindows.Where(item => !item.IsSettled))
+        {
+            var window = chatRows
+                .Where(row => row.Time >= activity.StartedAt && row.Time <= activity.EndedAt)
+                .OrderBy(row => row.Time)
+                .ToList();
+            var analysis = AnalyzeChatWindow(window, characterNames, activity.EndedAt);
+            if (analysis.IncomeGold <= 0 && analysis.ExpenseGold <= 0)
+            {
+                continue;
+            }
+
+            result.Add(new MingYiGkpLedgerRecord(
+                $"{account}:chat-open:{activity.AnchorTime.Ticks}",
+                account,
+                activity.RaidName,
+                activity.AnchorTime,
+                analysis.IncomeGold,
+                analysis.ExpenseGold,
+                0,
+                analysis.DropCount,
+                analysis.OwnDrops,
+                ResolveBossNames(activity.RaidName),
+                ResolveRecordCharacterName(analysis.CharacterName, metadata.CharacterName, characterNames),
+                string.IsNullOrWhiteSpace(analysis.Server) ? metadata.Server : analysis.Server,
+                analysis.IncomeGold > 0
+                    ? analysis.DropCount > 0
+                        ? $"已识别团长实际到账 {analysis.IncomeGold:0} 金和本人获得物品；尚未检测到最终结算摘要"
+                        : $"已识别团长实际到账 {analysis.IncomeGold:0} 金；尚未检测到最终结算摘要"
+                    : "已识别拍团和本人购买；尚未检测到最终结算摘要",
+                "副本收入",
+                "聊天",
+                window.Where(row => IsLedgerEvidence(row)
+                    || RaidAppendPattern.IsMatch(row.Text)
+                    || RaidEntryPattern.IsMatch(row.Text))
+                    .Select(row => new MingYiLedgerEvidence(row.Time, row.Type, row.Talker, row.Text))
+                    .ToList()));
+        }
+
+        return result;
     }
 
     private static IReadOnlyList<MingYiGkpLedgerRecord> ReadChatSettlements(
@@ -234,10 +463,7 @@ public sealed class MingYiGkpLedgerReader
                 .Where(row => row.Time >= start && row.Time <= summaryRow.Time.AddMinutes(2))
                 .OrderBy(row => row.Time)
                 .ToList();
-            var ownCharacterNames = string.IsNullOrWhiteSpace(metadata.CharacterName)
-                ? characterNames
-                : new[] { metadata.CharacterName };
-            var analysis = AnalyzeChatWindow(window, ownCharacterNames, summaryRow.Time);
+            var analysis = AnalyzeChatWindow(window, characterNames, summaryRow.Time);
             if (analysis.IncomeGold <= 0 && analysis.ExpenseGold <= 0 && analysis.DropCount == 0)
             {
                 continue;
@@ -256,13 +482,25 @@ public sealed class MingYiGkpLedgerReader
                 analysis.DropCount,
                 analysis.OwnDrops,
                 ResolveBossNames(raidName),
-                NormalizeCharacterName(string.IsNullOrWhiteSpace(analysis.CharacterName) ? metadata.CharacterName : analysis.CharacterName),
+                ResolveRecordCharacterName(analysis.CharacterName, metadata.CharacterName, characterNames),
                 string.IsNullOrWhiteSpace(analysis.Server) ? metadata.Server : analysis.Server,
-                analysis.Summary + (hint is null ? "；纯聊天结算识别" : "；聊天结算 + GKP 副本线索")));
+                analysis.Summary + (hint is null ? "；纯聊天结算识别" : "；聊天结算 + GKP 副本线索"),
+                "副本收入",
+                "聊天",
+                window.Where(row => IsLedgerEvidence(row) || Names.Value.Resolve(row.Text) is not null)
+                    .Select(row => new MingYiLedgerEvidence(row.Time, row.Type, row.Talker, row.Text))
+                    .ToList()));
         }
 
         return result;
     }
+
+    private static bool IsLedgerEvidence(ChatRow row) =>
+        SummaryPattern.IsMatch(row.Text)
+        || PurchasePattern.IsMatch(row.Text)
+        || RecordPattern.IsMatch(row.Text)
+        || DistributedPattern.IsMatch(row.Text)
+        || AuctionPattern.IsMatch(row.Text);
 
     private static IReadOnlyList<GkpHint> ReadGkpHints(string directory)
     {
@@ -296,12 +534,7 @@ public sealed class MingYiGkpLedgerReader
     private static string InferRaidName(IReadOnlyList<ChatRow> rows)
     {
         var text = string.Join('\n', rows.Select(row => row.Text));
-        if (text.Contains("英雄阆风悬城", StringComparison.OrdinalIgnoreCase)) return "25人英雄阆风悬城";
-        if (text.Contains("普通阆风悬城", StringComparison.OrdinalIgnoreCase)) return "25人普通阆风悬城";
-        if (text.Contains("阆风悬城", StringComparison.OrdinalIgnoreCase)) return "阆风悬城";
-        if (text.Contains("百战", StringComparison.OrdinalIgnoreCase)) return "百战异闻录";
-        if (text.Contains("试炼", StringComparison.OrdinalIgnoreCase)) return "试炼之地";
-        return "其他";
+        return Names.Value.Resolve(text) ?? "其他";
     }
 
     private static IReadOnlyCollection<string> ResolveCharacterNames(
@@ -315,11 +548,6 @@ public sealed class MingYiGkpLedgerReader
         AddKnownNames(accountDirectoryName);
         AddKnownNames(metadata.GlobalId);
         AddKnownNames(metadata.LoginAccount);
-
-        if (!string.IsNullOrWhiteSpace(metadata.CharacterName))
-        {
-            names.Add(metadata.CharacterName);
-        }
 
         return names.ToList();
 
@@ -476,6 +704,9 @@ public sealed class MingYiGkpLedgerReader
         var recordKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ownPurchaseDrops = new List<MingYiOwnDrop>();
         var ownDistributedDrops = new List<MingYiOwnDrop>();
+        var leaderRecordsForOthers = 0;
+        DateTime? latestPositivePurchaseAt = null;
+        var teamPurchaseTotal = 0m;
 
         foreach (var row in rows)
         {
@@ -499,6 +730,11 @@ public sealed class MingYiGkpLedgerReader
                 var buyer = match.Groups["buyer"].Value;
                 var gold = ReadAuctionGold(match);
                 var item = match.Groups["item"].Value;
+                if (gold > 0)
+                {
+                    teamPurchaseTotal += gold;
+                    latestPositivePurchaseAt = row.Time;
+                }
                 var key = BuildDropKey(item, buyer, gold);
                 if (MatchesOwnCharacter(buyer, characterNames))
                 {
@@ -511,6 +747,15 @@ public sealed class MingYiGkpLedgerReader
                     CaptureCharacter(buyer, ref firstMatchedCharacter, ref firstMatchedServer);
                 }
 
+            }
+
+            foreach (Match match in LeaderRecordPattern.Matches(text))
+            {
+                if (MatchesOwnCharacter(match.Groups["recorder"].Value, characterNames)
+                    && !MatchesOwnCharacter(match.Groups["buyer"].Value, characterNames))
+                {
+                    leaderRecordsForOthers++;
+                }
             }
 
             foreach (Match match in RecordPattern.Matches(text))
@@ -541,12 +786,28 @@ public sealed class MingYiGkpLedgerReader
             }
         }
 
-        var incomeGold = summaryPay;
+        var leaderIncome = 0m;
+        if (summaryPay <= 0 && leaderRecordsForOthers >= 2 && latestPositivePurchaseAt is not null)
+        {
+            leaderIncome = rows
+                .Where(row => row.Type == "MSG_MONEY"
+                    && row.Time >= latestPositivePurchaseAt.Value
+                    && row.Time <= latestPositivePurchaseAt.Value.AddMinutes(30))
+                .SelectMany(row => MoneyPattern.Matches(row.Text)
+                    .Select(match => ReadMoneyGold(row, match)))
+                .Where(gold => gold >= 100)
+                .DefaultIfEmpty(0)
+                .First();
+        }
+
+        var incomeGold = summaryPay > 0 ? summaryPay : decimal.Truncate(leaderIncome);
         var expenseGold = purchaseExpense > 0 ? purchaseExpense : recordedExpense;
         var ownDrops = MergeOwnDrops(ownPurchaseDrops, ownDistributedDrops);
         var summaryText = totalIncome > 0
             ? $"总收入 {totalIncome:0.##} 金，补贴 {summarySubsidy:0.##} 金，人数 {participantCount}，底薪 {summaryPay:0.##} 金"
-            : "来自茗伊 GKP 文件和聊天日志扫描";
+            : leaderIncome > 0
+                ? $"团长实际到账 {decimal.Truncate(leaderIncome):0} 金；聊天可见成交 {teamPurchaseTotal:0} 金；尚未有最终结算摘要"
+                : "来自茗伊 GKP 文件和聊天日志扫描";
 
         return new ChatAnalysis(
             incomeGold,
@@ -611,12 +872,13 @@ public sealed class MingYiGkpLedgerReader
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT time, type, talker, text
+                SELECT time, type, talker, text, msg
                 FROM ChatLog
                 WHERE type IN ('MSG_ROOM', 'MSG_MONEY', 'MSG_ITEM')
                    OR text LIKE '%花费[%'
                    OR text LIKE '%记录给了%'
                    OR text LIKE '%收入统计%'
+                   OR text LIKE '%进入了%'
                 ORDER BY time;
                 """;
             using var reader = command.ExecuteReader();
@@ -627,7 +889,8 @@ public sealed class MingYiGkpLedgerReader
                     DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(0)).LocalDateTime,
                     reader.GetString(1),
                     reader.GetString(2),
-                    reader.GetString(3)));
+                    reader.GetString(3),
+                    reader.GetString(4)));
             }
 
             return rows;
@@ -688,6 +951,9 @@ public sealed class MingYiGkpLedgerReader
 
     private static IReadOnlyList<string> ResolveBossNames(string raidName)
     {
+        var label = Names.Value.Resolve(raidName);
+        var map = Catalog.Value.Maps.FirstOrDefault(map => map.Label == label || map.Raid == label);
+        if (map is not null) return map.Bosses;
         foreach (var (catalogName, bosses) in RaidBossCatalog.Bosses)
         {
             if (raidName.Contains(catalogName, StringComparison.OrdinalIgnoreCase)
@@ -741,6 +1007,28 @@ public sealed class MingYiGkpLedgerReader
         return value.Split('·', '@')[0].Trim();
     }
 
+    private static string ResolveRecordCharacterName(
+        string analyzedCharacter,
+        string metadataCharacter,
+        IReadOnlyCollection<string> assignedCharacterNames)
+    {
+        var analyzed = NormalizeCharacterName(analyzedCharacter);
+        if (!string.IsNullOrWhiteSpace(analyzed) && MatchesOwnCharacter(analyzed, assignedCharacterNames))
+        {
+            return analyzed;
+        }
+
+        var metadata = NormalizeCharacterName(metadataCharacter);
+        if (!string.IsNullOrWhiteSpace(metadata) && MatchesOwnCharacter(metadata, assignedCharacterNames))
+        {
+            return metadata;
+        }
+
+        return assignedCharacterNames.Count == 1
+            ? NormalizeCharacterName(assignedCharacterNames.First())
+            : string.Empty;
+    }
+
     private static void AddDrop(HashSet<string> dropKeys, DateTime time, string item, string buyer, decimal gold)
     {
         if (string.IsNullOrWhiteSpace(item))
@@ -769,10 +1057,23 @@ public sealed class MingYiGkpLedgerReader
         return brick * 10000m + gold;
     }
 
-    private static decimal ReadCopper(Match match) =>
-        decimal.TryParse(match.Groups["amount"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-            ? value / 100m
-            : 0;
+    private static decimal ReadMoneyGold(ChatRow row, Match fallbackMatch)
+    {
+        var displayed = MoneyDisplayPattern.Matches(row.Message)
+            .ToDictionary(match => match.Groups["unit"].Value,
+                match => ReadGold(match, "amount"), StringComparer.OrdinalIgnoreCase);
+        if (displayed.Count > 0)
+        {
+            return displayed.GetValueOrDefault("Gold")
+                + displayed.GetValueOrDefault("Silver") / 100m
+                + displayed.GetValueOrDefault("Copper") / 10000m;
+        }
+
+        // Current chat DB text stores the money amount in 1/100 gold units. The formatted msg column is
+        // authoritative, but old/minimal databases may not contain it.
+        return decimal.TryParse(fallbackMatch.Groups["amount"].Value, NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var value) ? value / 100m : 0;
+    }
 
     private static int ReadInt(Match match, string name) =>
         int.TryParse(match.Groups[name].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
@@ -812,7 +1113,16 @@ public sealed class MingYiGkpLedgerReader
         }
     }
 
-    private sealed record ChatRow(DateTime Time, string Type, string Talker, string Text);
+    private sealed record ChatRow(DateTime Time, string Type, string Talker, string Text, string Message);
+
+    private sealed record RaidActivityMarker(DateTime Time, string RaidName, bool IsEntry);
+
+    private sealed record RaidActivityWindow(
+        DateTime AnchorTime,
+        DateTime StartedAt,
+        DateTime EndedAt,
+        string RaidName,
+        bool IsSettled);
 
     private sealed record GkpHint(string File, DateTime RecordTime, string RaidName);
 

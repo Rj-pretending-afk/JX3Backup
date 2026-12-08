@@ -129,6 +129,16 @@ public sealed class MingYiDungeonCdReader
         return ReadFromDatabase(dbPath);
     }
 
+    public static bool MatchesCharacter(DungeonCdRow row, string account, string characterName)
+    {
+        if (!string.Equals(row.Account, account, StringComparison.OrdinalIgnoreCase)) return false;
+        var scannedName = row.CharacterName.Trim();
+        var serverSuffix = $"·{row.Server.Trim()}";
+        if (scannedName.EndsWith(serverSuffix, StringComparison.OrdinalIgnoreCase))
+            scannedName = scannedName[..^serverSuffix.Length].Trim();
+        return string.Equals(scannedName, characterName.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     private static IReadOnlyList<DungeonCdRow> ReadFromDatabase(string dbPath)
     {
         // 游戏/茗伊可能正持有这个文件——先拷到临时文件只读打开，不碰原文件、不因为占用而读取失败。

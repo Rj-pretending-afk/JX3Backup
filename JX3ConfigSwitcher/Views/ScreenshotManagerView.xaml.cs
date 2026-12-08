@@ -22,6 +22,17 @@ public partial class ScreenshotManagerView : UserControl
         _slideshowTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _slideshowTimer.Tick += (_, _) => ViewModel?.NextCommand.Execute(null);
         Unloaded += (_, _) => _slideshowTimer.Stop();
+        // 截图在第一次真正显示这一页时才读取（启动时不读，避免拖慢启动）。
+        IsVisibleChanged += (_, _) => LoadScreenshotsIfVisible();
+        DataContextChanged += (_, _) => LoadScreenshotsIfVisible();
+    }
+
+    private void LoadScreenshotsIfVisible()
+    {
+        if (IsVisible)
+        {
+            ViewModel?.EnsureLoaded();
+        }
     }
 
     private ScreenshotManagerViewModel? ViewModel => DataContext as ScreenshotManagerViewModel;
@@ -209,25 +220,39 @@ public partial class ScreenshotManagerView : UserControl
             return;
         }
 
+        if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase
+            or ComboBox or DatePicker or Slider or PasswordBox)
+        {
+            return;
+        }
+
         if (e.Key == Key.Left)
         {
-            ViewModel.PreviousCommand.Execute(null);
+            ExecuteIfAvailable(ViewModel.PreviousCommand);
             e.Handled = true;
         }
         else if (e.Key == Key.Right)
         {
-            ViewModel.NextCommand.Execute(null);
+            ExecuteIfAvailable(ViewModel.NextCommand);
             e.Handled = true;
         }
         else if (e.Key == Key.Delete)
         {
-            ViewModel.DeleteSelectedCommand.Execute(null);
+            ExecuteIfAvailable(ViewModel.DeleteSelectedCommand);
             e.Handled = true;
         }
         else if (e.Key == Key.F11)
         {
             Fullscreen_Click(sender, e);
             e.Handled = true;
+        }
+    }
+
+    private static void ExecuteIfAvailable(ICommand command)
+    {
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
         }
     }
 }

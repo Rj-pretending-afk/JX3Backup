@@ -18,10 +18,11 @@ public static class AccentTheme
     private static readonly Color RailBase = Rgb(0x20, 0x1F, 0x1E);
     private static readonly Color CardBase = Rgb(0x30, 0x30, 0x2E);
     private static readonly Color GrooveBase = Rgb(0x1F, 0x1E, 0x1D);
+    // 比 CardBase 再亮一档，用于「凹槽块被悬停时浮起」的表面（待确认卡等）。
+    private static readonly Color RaisedBase = Rgb(0x3B, 0x3A, 0x38);
 
-    // 默认强调色（暖橙）。只在"没有任何 profile / 门派认不出来"时用；正常一定有一个门派，
-    // 走它自己的识别色（见 ResolveUiAccent）。
-    public static readonly Color DefaultAccent = Rgb(0xCC, 0x78, 0x5C);
+    // 默认强调色遵循设计系统：衍天宗。没有 Profile 或门派无法识别时也保持一致。
+    public static readonly Color DefaultAccent = Rgb(0x7A, 0x5B, 0xD0);
 
     // 门派 UI 强调色微调表：绝大多数门派直接用自己的识别色（MenpaiPalette）当整站强调色；只有
     // 识别色不适合直接铺满界面时才在这里给一个"看得清、又不偏离门派色印象"的变体：
@@ -68,6 +69,7 @@ public static class AccentTheme
         res["SurfaceRailBrush"] = Frozen(Mix(accent, RailBase, 0.09));
         res["SurfaceCardBrush"] = Frozen(Mix(accent, CardBase, 0.07));
         res["SurfaceGrooveBrush"] = Frozen(Mix(accent, GrooveBase, 0.11));
+        res["SurfaceRaisedBrush"] = Frozen(Mix(accent, RaisedBase, 0.12));
         res["AppBackground"] = Frozen(Mix(accent, ShellBase, 0.10));
         res["PanelBrush"] = Frozen(Mix(accent, CardBase, 0.07), 0xCC);
         res["PanelAltBrush"] = Frozen(Mix(accent, Rgb(0x34, 0x32, 0x2F), 0.07), 0xB8);

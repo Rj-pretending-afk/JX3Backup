@@ -51,6 +51,8 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     private ProfileRecord? _profile;
     private MacroBankDocument _document = MacroBankDocument.Empty();
     private IReadOnlyList<MacroBankItemViewModel> _selectedBankItems = Array.Empty<MacroBankItemViewModel>();
+    private BackupVersionRecord? _lastMacroApplySnapshot;
+    private CharacterConfig? _lastMacroApplyTarget;
 
     public MacroPresetManagerViewModel(
         MacroBankStore bankStore,
@@ -72,6 +74,10 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     public ObservableCollection<CharacterConfig> Characters { get; } = new();
     public ObservableCollection<SectDashboardCardViewModel> BankSectCards { get; } = new();
     public ObservableCollection<MacroBankItemViewModel> FilteredBankItems { get; } = new();
+    public ObservableCollection<MacroBankFolderViewModel> ApplyBankFolders { get; } = new();
+    public ObservableCollection<MacroBankFolderViewModel> EditorBankFolders { get; } = new();
+    public ObservableCollection<MacroBankItemViewModel> ApplyBankItems { get; } = new();
+    public ObservableCollection<MacroBankItemViewModel> EditorBankItems { get; } = new();
     public ObservableCollection<TagChoiceViewModel> TagFilterChoices { get; } = new();
     public ObservableCollection<SectDashboardCardViewModel> MacroSectCards { get; } = new();
     public ObservableCollection<AccountDashboardCardViewModel> MacroAccountCards { get; } = new();
@@ -136,6 +142,15 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     private MacroBankItemViewModel? selectedBankItem;
 
     [ObservableProperty]
+    private MacroBankFolderViewModel? selectedApplyBankFolder;
+
+    [ObservableProperty]
+    private MacroBankFolderViewModel? selectedEditorBankFolder;
+
+    [ObservableProperty]
+    private MacroBankItemViewModel? selectedEditorBankItem;
+
+    [ObservableProperty]
     private MacroEditorEntryViewModel? editorEntry;
 
     public ObservableCollection<SectChoiceViewModel> EditorSectChoices { get; } = new();
@@ -166,6 +181,7 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         _document = profile is null ? MacroBankDocument.Empty() : _bankStore.Load(profile.Id);
         BuildEditorChoices();
         RebuildBankView();
+        RebuildWorkspaceFolders();
         RebuildBrowserCards();
     }
 
@@ -198,6 +214,20 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         }
 
         RebuildFilteredItems();
+    }
+
+    partial void OnSelectedApplyBankFolderChanged(MacroBankFolderViewModel? value) =>
+        RebuildWorkspaceItems(ApplyBankItems, value, null);
+
+    partial void OnSelectedEditorBankFolderChanged(MacroBankFolderViewModel? value) =>
+        RebuildWorkspaceItems(EditorBankItems, value, _editingItemId);
+
+    partial void OnSelectedEditorBankItemChanged(MacroBankItemViewModel? value)
+    {
+        if (value is not null && value.Item.Id != _editingItemId)
+        {
+            LoadEditor(value.Item);
+        }
     }
 
     [RelayCommand]
@@ -234,7 +264,77 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         OnPropertyChanged(nameof(GeneralMacroCount));
         RebuildTagFilterChoices();
         RebuildFilteredItems();
+        RebuildWorkspaceFolders();
     }
+
+    private void RebuildWorkspaceFolders()
+    {
+        var applyKey = FolderKey(SelectedApplyBankFolder);
+        var editorKey = FolderKey(SelectedEditorBankFolder);
+        var folders = BuildWorkspaceFolders();
+
+        ApplyBankFolders.Clear();
+        EditorBankFolders.Clear();
+        foreach (var folder in folders)
+        {
+            ApplyBankFolders.Add(folder);
+            EditorBankFolders.Add(folder);
+        }
+
+        SelectedApplyBankFolder = ApplyBankFolders.FirstOrDefault(item => FolderKey(item) == applyKey)
+            ?? ApplyBankFolders.FirstOrDefault();
+        SelectedEditorBankFolder = EditorBankFolders.FirstOrDefault(item => FolderKey(item) == editorKey)
+            ?? EditorBankFolders.FirstOrDefault();
+        RebuildWorkspaceItems(ApplyBankItems, SelectedApplyBankFolder, null);
+        RebuildWorkspaceItems(EditorBankItems, SelectedEditorBankFolder, _editingItemId);
+    }
+
+    private IReadOnlyList<MacroBankFolderViewModel> BuildWorkspaceFolders()
+    {
+        var folders = new List<MacroBankFolderViewModel>
+        {
+            new(MacroBankFolderKind.All, "全部宏", null, "#9B9B96", _document.Items.Count),
+            new(MacroBankFolderKind.General, "通用", null, "#9B9B96",
+                _document.Items.Count(item => string.IsNullOrWhiteSpace(item.SectTag)))
+        };
+        foreach (var sectName in SectCatalog.DisplaySectOrder)
+        {
+            var family = SectCatalog.AllFamilies.FirstOrDefault(item => item.Name == sectName);
+            if (family is null) continue;
+            var count = _document.Items.Count(item => SectMatches(item.SectTag, family.Name));
+            folders.Add(new MacroBankFolderViewModel(
+                MacroBankFolderKind.Sect, family.Name, family.Name,
+                SectColorScheme.Readable(family.Color), count));
+        }
+        return folders;
+    }
+
+    private void RebuildWorkspaceItems(
+        ObservableCollection<MacroBankItemViewModel> target,
+        MacroBankFolderViewModel? folder,
+        Guid? selectedId)
+    {
+        target.Clear();
+        IEnumerable<MacroBankItem> items = _document.Items;
+        items = folder?.Kind switch
+        {
+            MacroBankFolderKind.General => items.Where(item => string.IsNullOrWhiteSpace(item.SectTag)),
+            MacroBankFolderKind.Sect => items.Where(item => SectMatches(item.SectTag, folder.SectName)),
+            _ => items
+        };
+        foreach (var item in items.OrderBy(item => item.SortOrder).ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            target.Add(new MacroBankItemViewModel(item, TagsOf(item)));
+        }
+
+        if (ReferenceEquals(target, EditorBankItems))
+        {
+            SelectedEditorBankItem = target.FirstOrDefault(item => item.Item.Id == selectedId);
+        }
+    }
+
+    private static string FolderKey(MacroBankFolderViewModel? folder) =>
+        folder is null ? string.Empty : $"{folder.Kind}:{folder.SectName}";
 
     private void RebuildTagFilterChoices()
     {
@@ -447,9 +547,7 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
             var skipped = 0;
             foreach (var entry in entries)
             {
-                var duplicate = _document.Items.Any(item =>
-                    string.Equals(item.Name, entry.Name, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(item.Command, entry.Command, StringComparison.Ordinal));
+                var duplicate = IsDuplicateMacro(_document.Items, entry, family.Name);
                 if (duplicate)
                 {
                     skipped++;
@@ -476,6 +574,15 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
             MessageBox.Show(ex.Message, "导入失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
+
+    internal static bool IsDuplicateMacro(
+        IEnumerable<MacroBankItem> existingItems,
+        GameMacroEntry incoming,
+        string? sectTag) =>
+        existingItems.Any(item =>
+            string.Equals(item.SectTag, sectTag, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Name, incoming.Name, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Command, incoming.Command, StringComparison.Ordinal));
 
     // ===== 应用到角色（从宏库拖宏到角色卡上，写进 custom.dat） =====
 
@@ -543,7 +650,10 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
             if (_profile is not null)
             {
-                _backupService.CreateAutoSnapshot(_profile, target, $"应用宏到角色前自动快照（{macros.Count} 个宏）");
+                _lastMacroApplySnapshot = _backupService.CreateAutoSnapshot(
+                    _profile, target, $"应用宏到角色前自动快照（{macros.Count} 个宏）");
+                _lastMacroApplyTarget = target;
+                RollbackLastMacroApplyCommand.NotifyCanExecuteChanged();
             }
 
             _macroService.RestoreToCharacter(target.CharacterPath, snapshot);
@@ -557,37 +667,76 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
         }
     }
 
+    private bool CanRollbackLastMacroApply() =>
+        _lastMacroApplySnapshot is not null && _lastMacroApplyTarget is not null
+        && File.Exists(_lastMacroApplySnapshot.PackagePath);
+
+    [RelayCommand(CanExecute = nameof(CanRollbackLastMacroApply))]
+    private void RollbackLastMacroApply()
+    {
+        if (_profile is null || _lastMacroApplySnapshot is null || _lastMacroApplyTarget is null) return;
+        if (_processGuard.IsGameRunning())
+        {
+            MessageBox.Show("检测到剑网3正在运行。请关闭游戏后再回滚宏。", "禁止写入", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var answer = MessageBox.Show(
+            $"把 {_lastMacroApplyTarget.CharacterName} 的宏回滚到最近一次应用前状态？",
+            "回滚宏应用", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            _backupService.CreateAutoSnapshot(_profile, _lastMacroApplyTarget, "宏应用回滚前自动快照");
+            _backupService.RestoreBackup(
+                _lastMacroApplySnapshot.PackagePath,
+                _lastMacroApplyTarget,
+                [ConfigModule.Macros]);
+            StatusMessage = $"已回滚 {_lastMacroApplyTarget.CharacterName} 的宏。";
+            _lastMacroApplySnapshot = null;
+            _lastMacroApplyTarget = null;
+            RollbackLastMacroApplyCommand.NotifyCanExecuteChanged();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "回滚失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     // ===== 库操作：单条（编辑/复制/删除/改门派/改标签） =====
 
     [RelayCommand]
     private void AddNewMacro()
     {
-        if (_profile is null)
-        {
-            return;
-        }
+        BeginNewMacro();
+        EditRequested?.Invoke();
+    }
 
-        // 左边选中门派时，+ 出来的宏自动带该门派；通用/全部则是通用宏。
-        var family = FilterKind == MacroBankFilterKind.Sect ? SelectedBankSectCard?.Family : null;
-        var item = new MacroBankItem(
-            2, Guid.NewGuid(), _profile.Id,
-            family is null ? "新宏" : $"{family.Name} 新宏",
-            string.Empty, "/cast 技能名", 0,
-            family?.Name, family?.Color, Array.Empty<Guid>(), null,
-            DateTime.Now, DateTime.Now, NextSortOrder());
-        _document.Items.Add(item);
-        SaveDocument();
-        RebuildBankView();
-        var vm = FilteredBankItems.FirstOrDefault(candidate => candidate.Item.Id == item.Id);
-        if (vm is not null)
+    [RelayCommand]
+    private void BeginNewMacro()
+    {
+        if (_profile is null) return;
+        _editingItemId = null;
+        SelectedEditorBankItem = null;
+        var familyName = SelectedEditorBankFolder?.Kind == MacroBankFolderKind.Sect
+            ? SelectedEditorBankFolder.SectName : null;
+        var family = SectCatalog.AllFamilies.FirstOrDefault(item => item.Name == familyName);
+        EditorEntry = new MacroEditorEntryViewModel(new GameMacroEntry(
+            1, family is null ? "新宏" : $"{family.Name} 新宏", string.Empty, "/cast 技能名", 0, "{}"));
+        SelectedEditorSect = EditorSectChoices.FirstOrDefault(item => item.FamilyName == family?.Name)
+            ?? EditorSectChoices.FirstOrDefault();
+        EditorTagChoices.Clear();
+        foreach (var tag in _document.Tags)
         {
-            EditItem(vm);
+            EditorTagChoices.Add(new TagChoiceViewModel(tag.Id, tag.Name, tag.Color, false));
         }
+        MacroEditorStatus = "正在新建宏；保存前不会写入宏库。";
     }
 
     public void EditItem(MacroBankItemViewModel item)
     {
-        SelectedBankItem = FilteredBankItems.FirstOrDefault(vm => vm.Item.Id == item.Item.Id) ?? item;
+        SelectedEditorBankItem = EditorBankItems.FirstOrDefault(vm => vm.Item.Id == item.Item.Id) ?? item;
         LoadEditor(item.Item);
         EditRequested?.Invoke();
     }
@@ -869,14 +1018,6 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
 
     // ===== 编辑器 =====
 
-    partial void OnSelectedBankItemChanged(MacroBankItemViewModel? value)
-    {
-        if (value is not null)
-        {
-            LoadEditor(value.Item);
-        }
-    }
-
     private void LoadEditor(MacroBankItem item)
     {
         _editingItemId = item.Id;
@@ -896,7 +1037,7 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
     [RelayCommand]
     private void SaveBankEdit()
     {
-        if (_profile is null || EditorEntry is null || _editingItemId is null)
+        if (_profile is null || EditorEntry is null)
         {
             MacroEditorStatus = "没有正在编辑的宏；先在宏库里双击一个，或点 + 新建。";
             return;
@@ -906,17 +1047,33 @@ public sealed partial class MacroPresetManagerViewModel : ObservableObject
             ? null
             : SectCatalog.AllFamilies.FirstOrDefault(f => f.Name == SelectedEditorSect.FamilyName);
         var tagIds = EditorTagChoices.Where(choice => choice.IsSelected).Select(choice => choice.Id).ToList();
-        UpdateItem(_editingItemId.Value, record => record with
+        if (_editingItemId is null)
         {
-            Name = string.IsNullOrWhiteSpace(EditorEntry.Name) ? record.Name : EditorEntry.Name.Trim(),
-            Description = EditorEntry.Description.Trim(),
-            Command = EditorEntry.Command.Trim(),
-            Icon = EditorEntry.Icon,
-            SectTag = family?.Name,
-            SectColor = family?.Color,
-            TagIds = tagIds,
-            UpdatedAt = DateTime.Now
-        });
+            var item = new MacroBankItem(
+                2, Guid.NewGuid(), _profile.Id,
+                string.IsNullOrWhiteSpace(EditorEntry.Name) ? "新宏" : EditorEntry.Name.Trim(),
+                EditorEntry.Description.Trim(), EditorEntry.Command.Trim(), EditorEntry.Icon,
+                family?.Name, family?.Color, tagIds, null,
+                DateTime.Now, DateTime.Now, NextSortOrder());
+            _document.Items.Add(item);
+            _editingItemId = item.Id;
+            SaveDocument();
+            RebuildBankView();
+        }
+        else
+        {
+            UpdateItem(_editingItemId.Value, record => record with
+            {
+                Name = string.IsNullOrWhiteSpace(EditorEntry.Name) ? record.Name : EditorEntry.Name.Trim(),
+                Description = EditorEntry.Description.Trim(),
+                Command = EditorEntry.Command.Trim(),
+                Icon = EditorEntry.Icon,
+                SectTag = family?.Name,
+                SectColor = family?.Color,
+                TagIds = tagIds,
+                UpdatedAt = DateTime.Now
+            });
+        }
         _repository.AddLog("Info", $"宏库编辑：{EditorEntry.Name}");
         MacroEditorStatus = $"已保存到宏库：{EditorEntry.Name}";
     }

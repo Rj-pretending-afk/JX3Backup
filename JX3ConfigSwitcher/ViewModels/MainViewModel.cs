@@ -26,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly SyncService _syncService;
     private readonly IBackupProfileHostApi _profileHostApi;
     private readonly List<CharacterConfig> _allCharacters = new();
+    private readonly List<HostRoleViewModel> _selectedHostRoles = new();
     private bool _isRefreshingHostRoleAdmin;
 
     public MainViewModel(
@@ -81,6 +82,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ScreenshotManagerViewModel ScreenshotManager { get; }
     public MacroPresetManagerViewModel MacroPresetManager { get; }
+    public int SelectedHostRoleCount => _selectedHostRoles.Count;
+    public string SelectedHostRoleSummary => _selectedHostRoles.Count == 0 ? "未选择角色" : $"已选择 {_selectedHostRoles.Count} 个角色";
 
     [ObservableProperty]
     private ProfileRecord? selectedProfile;
@@ -135,6 +138,84 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool isBusy;
+
+    [ObservableProperty]
+    private string totalDataStatus = "可导出全部本地数据，或从 .jx3backup 数据包恢复。";
+
+    [RelayCommand]
+    private async Task ExportTotalDataAsync()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Filter = "剑3备份器总数据 (*.jx3backup)|*.jx3backup",
+            FileName = $"JX3Backup-{DateTime.Today:yyyy-MM-dd}.jx3backup",
+            AddExtension = true,
+            DefaultExt = "jx3backup"
+        };
+        if (dialog.ShowDialog() != DialogResult.OK) return;
+
+        IsBusy = true;
+        TotalDataStatus = "正在收集并校验本地数据…";
+        try
+        {
+            var manifest = await Task.Run(() => new TotalDataBackupService(_paths).Export(dialog.FileName));
+            TotalDataStatus = $"导出成功：{manifest.Files.Count} 个文件 · {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            TotalDataStatus = $"导出失败：{ex.Message}";
+            MessageBox.Show(ex.Message, "总数据导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportTotalDataAsync()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "剑3备份器总数据 (*.jx3backup)|*.jx3backup|所有文件 (*.*)|*.*",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog() != DialogResult.OK) return;
+
+        IsBusy = true;
+        TotalDataStatus = "正在检查 manifest 与 SHA-256…";
+        try
+        {
+            var service = new TotalDataBackupService(_paths);
+            var inspection = await Task.Run(() => service.Inspect(dialog.FileName));
+            if (!inspection.IsValid || inspection.Manifest is null)
+                throw new InvalidDataException(string.Join(Environment.NewLine, inspection.Errors));
+
+            var manifest = inspection.Manifest;
+            var confirm = MessageBox.Show(
+                $"数据包校验通过，共 {manifest.Files.Count} 个文件。\n\n导入会在下次启动时替换本机数据，当前数据会保留为回滚目录。继续？",
+                "确认导入总数据", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                TotalDataStatus = "已取消导入，现有数据未改动。";
+                return;
+            }
+
+            await Task.Run(() => service.StageImport(dialog.FileName));
+            TotalDataStatus = "导入包已准备完成，应用即将重启并替换数据。";
+            MessageBox.Show("校验和暂存已完成。请重新打开应用以应用导入的数据。", "导入已准备", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            TotalDataStatus = $"导入失败：{ex.Message}";
+            MessageBox.Show(ex.Message, "总数据导入失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
 
     [ObservableProperty]
     private bool showCurrentProfileOnly;
@@ -228,6 +309,17 @@ public sealed partial class MainViewModel : ObservableObject
     public double WindowWidth => _settingsService.Settings.WindowWidth;
 
     public double WindowHeight => _settingsService.Settings.WindowHeight;
+
+    public (bool Enabled, int IntervalSeconds) GetLedgerScanPreferences() =>
+        (_settingsService.Settings.LedgerAutomaticScanEnabled,
+            Math.Clamp(_settingsService.Settings.LedgerAutomaticScanIntervalSeconds, 15, 300));
+
+    public void SaveLedgerScanPreferences(bool enabled, int intervalSeconds)
+    {
+        _settingsService.Settings.LedgerAutomaticScanEnabled = enabled;
+        _settingsService.Settings.LedgerAutomaticScanIntervalSeconds = Math.Clamp(intervalSeconds, 15, 300);
+        _settingsService.Save();
+    }
 
     public IReadOnlyList<SaveKind> SaveKinds { get; } = new[] { SaveKind.CharacterSpecific };
 
@@ -1075,6 +1167,91 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void AssignSelectedRoles()
+    {
+        if (_selectedHostRoles.Count == 0)
+        {
+            MessageBox.Show("请在右侧选择一个或多个角色。可使用 Ctrl / Shift 多选。", "无法分配", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        AssignHostRolesToProfile(_selectedHostRoles, SelectedHostProfileName == "未分配" ? null : SelectedHostProfileName);
+    }
+
+    [RelayCommand]
+    private void ResetSelectedRolesToAccount()
+    {
+        if (_selectedHostRoles.Count == 0)
+        {
+            MessageBox.Show("请在右侧选择一个或多个角色。", "无法恢复", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _profileHostApi.ResetRolesToAccount(_selectedHostRoles.Select(role => role.CharacterKey).ToArray());
+        StatusMessage = $"已让 {_selectedHostRoles.Count} 个角色重新跟随账号默认归属。";
+        RefreshAfterHostRoleChange();
+    }
+
+    [RelayCommand]
+    private void ArchiveSelectedHostRoles() => SetHostRolesArchived(_selectedHostRoles, true);
+
+    [RelayCommand]
+    private void RestoreSelectedHostRoles() => SetHostRolesArchived(_selectedHostRoles, false);
+
+    public void SetSelectedHostRoles(IEnumerable<HostRoleViewModel> roles)
+    {
+        _selectedHostRoles.Clear();
+        _selectedHostRoles.AddRange(roles.DistinctBy(role => role.CharacterKey));
+        SelectedHostRole = _selectedHostRoles.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedHostRoleCount));
+        OnPropertyChanged(nameof(SelectedHostRoleSummary));
+    }
+
+    public void AssignHostRolesToProfile(IEnumerable<HostRoleViewModel> roles, string? profileName)
+    {
+        var targets = roles.Where(role => !role.IsArchived).DistinctBy(role => role.CharacterKey).ToArray();
+        if (targets.Length == 0)
+        {
+            MessageBox.Show("所选角色均已归档，请先恢复后再分配。", "无法分配", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _profileHostApi.AssignRolesToProfile(targets.Select(role => role.CharacterKey).ToArray(), profileName);
+        StatusMessage = string.IsNullOrWhiteSpace(profileName)
+            ? $"已将 {targets.Length} 个角色设为独立未分配。"
+            : $"已把 {targets.Length} 个角色独立分配给 {profileName}。";
+        RefreshAfterHostRoleChange();
+    }
+
+    public void ResetHostRolesToAccount(IEnumerable<HostRoleViewModel> roles)
+    {
+        var targets = roles.DistinctBy(role => role.CharacterKey).ToArray();
+        if (targets.Length == 0) return;
+        _profileHostApi.ResetRolesToAccount(targets.Select(role => role.CharacterKey).ToArray());
+        StatusMessage = $"已让 {targets.Length} 个角色重新跟随账号默认归属。";
+        RefreshAfterHostRoleChange();
+    }
+
+    public void SetHostRolesArchived(IEnumerable<HostRoleViewModel> roles, bool archived)
+    {
+        var targets = roles.Where(role => role.IsArchived != archived).DistinctBy(role => role.CharacterKey).ToArray();
+        if (targets.Length == 0) return;
+        foreach (var role in targets)
+        {
+            _profileHostApi.SetRoleArchived(role.CharacterKey, archived);
+        }
+
+        StatusMessage = archived ? $"已归档 {targets.Length} 个角色。" : $"已恢复 {targets.Length} 个角色，并保留原归属。";
+        RefreshAfterHostRoleChange();
+    }
+
+    private void RefreshAfterHostRoleChange()
+    {
+        RefreshHostRoleAdmin();
+        ApplyCharacterFilter();
+    }
+
+    [RelayCommand]
     private void ToggleArchiveHostRole(HostRoleViewModel? role)
     {
         if (role is null)
@@ -1088,8 +1265,7 @@ public sealed partial class MainViewModel : ObservableObject
         StatusMessage = next
             ? $"已归档：{role.CharacterName}"
             : $"已恢复：{role.CharacterName}";
-        RefreshHostRoleAdmin();
-        ApplyCharacterFilter();
+        RefreshAfterHostRoleChange();
     }
 
     [RelayCommand]
@@ -1518,6 +1694,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ?? HostAccounts.FirstOrDefault();
             SelectedHostRole = HostRoles.FirstOrDefault(role => string.Equals(role.CharacterKey, selectedRole, StringComparison.OrdinalIgnoreCase))
                 ?? HostRoles.FirstOrDefault();
+            SetSelectedHostRoles(SelectedHostRole is null ? Array.Empty<HostRoleViewModel>() : [SelectedHostRole]);
         }
         finally
         {

@@ -6,6 +6,11 @@
     <AssemblyName>剑3备份器</AssemblyName>
     <Product>剑3备份器</Product>
     <AssemblyTitle>剑3备份器</AssemblyTitle>
+    <Description>剑网3设置备份、角色配置与团本账本工具</Description>
+    <Version>1.0.6</Version>
+    <FileVersion>1.0.6.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <ApplicationIcon>Assets\Brand\app-icon.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -21,11 +26,15 @@
 
   <ItemGroup>
     <None Include="Assets\SectIcons\*.svg" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Assets\Fonts\font-Rj.ttf" />
+    <Resource Include="Assets\Money\*.png" />
+    <Resource Include="Assets\Brand\app-icon.png" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- jx3box 官方副本地图数据（mapId→副本/难度/boss）快照，内嵌进程序；账本里点"更新副本数据"可联网刷新到本地缓存。 -->
     <EmbeddedResource Include="Data\fb_map.json" />
+    <EmbeddedResource Include="Data\daily_calendar.json" />
   </ItemGroup>
 
 </Project>

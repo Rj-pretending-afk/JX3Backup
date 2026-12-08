@@ -20,6 +20,7 @@ public sealed record ShellRoleAssignment(
     string? Kungfu,
     int? EquipmentScore,
     bool IsArchived,
+    bool HasProfileOverride,
     DateTime UpdatedAt);
 
 public sealed record ShellAccountAssignment(
@@ -150,10 +151,13 @@ public sealed class ShellProfileStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO shell_role_assignments(
-                character_key, profile_id, account, server, character_name, sect, kungfu, equipment_score, is_archived, updated_at)
-            VALUES($key, (SELECT profile_id FROM shell_account_assignments WHERE account = $account), $account, $server, $characterName, $sect, $kungfu, $score, 0, $updatedAt)
+                character_key, profile_id, account, server, character_name, sect, kungfu, equipment_score, is_archived, profile_override, updated_at)
+            VALUES($key, (SELECT profile_id FROM shell_account_assignments WHERE account = $account), $account, $server, $characterName, $sect, $kungfu, $score, 0, 0, $updatedAt)
             ON CONFLICT(character_key) DO UPDATE SET
-                profile_id = COALESCE((SELECT profile_id FROM shell_account_assignments WHERE account = $account), shell_role_assignments.profile_id),
+                profile_id = CASE
+                    WHEN shell_role_assignments.profile_override = 1 THEN shell_role_assignments.profile_id
+                    ELSE (SELECT profile_id FROM shell_account_assignments WHERE account = $account)
+                END,
                 account = excluded.account,
                 server = excluded.server,
                 character_name = excluded.character_name,
@@ -189,7 +193,6 @@ public sealed class ShellProfileStore
         command.CommandText = """
             UPDATE shell_role_assignments
             SET is_archived = $archived,
-                profile_id = CASE WHEN $archived = 1 THEN NULL ELSE profile_id END,
                 updated_at = $updatedAt
             WHERE character_key = $key;
             """;
@@ -206,10 +209,27 @@ public sealed class ShellProfileStore
         command.CommandText = """
             UPDATE shell_role_assignments
             SET profile_id = $profileId,
+                profile_override = 1,
                 updated_at = $updatedAt
             WHERE character_key = $key;
             """;
         command.Parameters.AddWithValue("$profileId", (object?)profileId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updatedAt", DateTime.Now.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$key", characterKey);
+        command.ExecuteNonQuery();
+    }
+
+    public void ResetRoleToAccount(string characterKey)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE shell_role_assignments
+            SET profile_id = (SELECT profile_id FROM shell_account_assignments WHERE account = shell_role_assignments.account),
+                profile_override = 0,
+                updated_at = $updatedAt
+            WHERE character_key = $key;
+            """;
         command.Parameters.AddWithValue("$updatedAt", DateTime.Now.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$key", characterKey);
         command.ExecuteNonQuery();
@@ -242,6 +262,7 @@ public sealed class ShellProfileStore
             updateRoles.CommandText = """
                 UPDATE shell_role_assignments
                 SET profile_id = $profileId,
+                    profile_override = 0,
                     updated_at = $updatedAt
                 WHERE account = $account AND is_archived = 0;
                 """;
@@ -259,7 +280,7 @@ public sealed class ShellProfileStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT character_key, profile_id, account, server, character_name, sect, kungfu, equipment_score, is_archived, updated_at
+            SELECT character_key, profile_id, account, server, character_name, sect, kungfu, equipment_score, is_archived, profile_override, updated_at
             FROM shell_role_assignments
             ORDER BY account, server, character_name;
             """;
@@ -341,7 +362,8 @@ public sealed class ShellProfileStore
             reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.IsDBNull(7) ? null : reader.GetInt32(7),
             !reader.IsDBNull(8) && reader.GetInt32(8) != 0,
-            ParseDate(reader.GetString(9)));
+            !reader.IsDBNull(9) && reader.GetInt32(9) != 0,
+            ParseDate(reader.GetString(10)));
 
     private void Initialize()
     {
@@ -366,6 +388,7 @@ public sealed class ShellProfileStore
                 kungfu TEXT NULL,
                 equipment_score INTEGER NULL,
                 is_archived INTEGER NOT NULL DEFAULT 0,
+                profile_override INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
             );
 
@@ -377,6 +400,7 @@ public sealed class ShellProfileStore
             """;
         command.ExecuteNonQuery();
         EnsureColumn(connection, "shell_role_assignments", "is_archived", "INTEGER NOT NULL DEFAULT 0");
+        EnsureRoleProfileOverrideColumn(connection);
 
         if (GetProfileCount(connection) == 0)
         {
@@ -392,6 +416,51 @@ public sealed class ShellProfileStore
             insert.Parameters.AddWithValue("$createdAt", DateTime.Now.ToString("O", CultureInfo.InvariantCulture));
             insert.ExecuteNonQuery();
         }
+    }
+
+    private static void EnsureRoleProfileOverrideColumn(SqliteConnection connection)
+    {
+        if (HasColumn(connection, "shell_role_assignments", "profile_override"))
+        {
+            return;
+        }
+
+        using (var alter = connection.CreateCommand())
+        {
+            alter.CommandText = "ALTER TABLE shell_role_assignments ADD COLUMN profile_override INTEGER NOT NULL DEFAULT 0;";
+            alter.ExecuteNonQuery();
+        }
+
+        // Preserve assignments that were already intentionally different from the account default.
+        using var migrate = connection.CreateCommand();
+        migrate.CommandText = """
+            UPDATE shell_role_assignments
+            SET profile_override = 1
+            WHERE profile_id IS NOT NULL
+              AND (NOT EXISTS (
+                    SELECT 1 FROM shell_account_assignments a
+                    WHERE a.account = shell_role_assignments.account)
+                   OR profile_id IS NOT (
+                    SELECT a.profile_id FROM shell_account_assignments a
+                    WHERE a.account = shell_role_assignments.account));
+            """;
+        migrate.ExecuteNonQuery();
+    }
+
+    private static bool HasColumn(SqliteConnection connection, string table, string column)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText = $"PRAGMA table_info({table});";
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private SqliteConnection Open()
@@ -410,16 +479,7 @@ public sealed class ShellProfileStore
 
     private static void EnsureColumn(SqliteConnection connection, string table, string column, string definition)
     {
-        using var read = connection.CreateCommand();
-        read.CommandText = $"PRAGMA table_info({table});";
-        using var reader = read.ExecuteReader();
-        while (reader.Read())
-        {
-            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-        }
+        if (HasColumn(connection, table, column)) return;
 
         using var alter = connection.CreateCommand();
         alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";

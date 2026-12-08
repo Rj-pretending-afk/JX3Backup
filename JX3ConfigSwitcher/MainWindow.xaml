@@ -3,13 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="剑3备份器" Height="880" Width="1360"
-        MinWidth="1120" MinHeight="720"
+        Title="剑3备份器" Icon="/Assets/Brand/app-icon.png" Height="880" Width="1360"
+        MinWidth="1100" MinHeight="720"
         WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         FontFamily="{DynamicResource BodyFont}"
         TextElement.Foreground="{DynamicResource TextPrimaryBrush}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
         Background="{DynamicResource SurfaceShellBrush}">
 
     <shell:WindowChrome.WindowChrome>
@@ -58,15 +60,18 @@
             </Setter>
         </Style>
 
-        <!-- 顶部模块标签：账本/备份/宏库/截图，选中态跟随门派色。 -->
+        <!-- 左侧模块 Rail：固定宽度，选中态跟随门派色。 -->
         <Style x:Key="ModuleTab" TargetType="TabItem">
             <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Width" Value="66" />
+            <Setter Property="Height" Value="58" />
+            <Setter Property="Margin" Value="0,0,0,5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="bd" Padding="16,7" Margin="0,0,4,0" CornerRadius="9" Background="Transparent">
+                        <Border x:Name="bd" Padding="5" CornerRadius="10" Background="Transparent">
                             <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -74,8 +79,8 @@
                                 <Setter TargetName="bd" Property="Background" Value="{DynamicResource InputHoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                 <Setter Property="FontWeight" Value="Bold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -94,8 +99,10 @@
         <!-- 标题栏：左=标题，中=Profile 选择/新建/删除，右=最小化/最大化/关闭。 -->
         <Border Grid.Row="0" Background="{DynamicResource SurfaceRailBrush}">
             <DockPanel LastChildFill="False">
+                <Image DockPanel.Dock="Left" Source="/Assets/Brand/app-icon.png"
+                       Width="24" Height="24" Margin="10,7,0,7" Stretch="Uniform" />
                 <TextBlock DockPanel.Dock="Left" Text="剑3备份器" FontWeight="Bold" FontSize="14"
-                           VerticalAlignment="Center" Margin="14,0,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
+                           VerticalAlignment="Center" Margin="7,0,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
                 <TextBlock DockPanel.Dock="Left" Text="备份 · 截图 · 宏库 · 账本" VerticalAlignment="Center"
                            Margin="10,0,0,0" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
 
@@ -121,8 +128,8 @@
             </DockPanel>
         </Border>
 
-        <!-- 模块标签条 -->
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceShellBrush}" Padding="12,8,12,0">
+        <!-- 左侧 Rail + 页面内容。 -->
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceShellBrush}">
             <TabControl x:Name="ModuleTabs" Background="Transparent" BorderThickness="0"
                         SelectedIndex="0" SelectionChanged="ModuleTabs_SelectionChanged">
                 <TabControl.Resources>
@@ -130,21 +137,33 @@
                 </TabControl.Resources>
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" IsItemsHost="True" Margin="0,0,0,8" />
-                            <Border>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="82"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Background="{DynamicResource SurfaceRailBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,1,0">
+                                <StackPanel>
+                                    <Border Width="42" Height="42" Margin="0,12,0,12" CornerRadius="6"
+                                            Background="White" HorizontalAlignment="Center" ClipToBounds="True">
+                                        <Image Source="/Assets/Brand/app-icon.png" Margin="2" Stretch="Uniform" />
+                                    </Border>
+                                    <StackPanel IsItemsHost="True" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Padding="18,14,18,16">
                                 <ContentPresenter ContentSource="SelectedContent" />
                             </Border>
-                        </DockPanel>
+                        </Grid>
                     </ControlTemplate>
                 </TabControl.Template>
 
-                <TabItem Header="账本"><ContentControl x:Name="LedgerHost" /></TabItem>
-                <TabItem Header="账号归属"><ContentControl x:Name="AccountHost" /></TabItem>
-                <TabItem Header="备份"><ContentControl x:Name="BackupHost" /></TabItem>
-                <TabItem Header="宏"><ContentControl x:Name="MacroHost" /></TabItem>
-                <TabItem Header="截图管理"><ContentControl x:Name="ScreenshotHost" /></TabItem>
-                <TabItem Header="设置"><ContentControl x:Name="SettingsHost" /></TabItem>
+                <TabItem Tag="账本"><TabItem.Header><StackPanel><materialDesign:PackIcon Kind="BookOpenVariant" Width="20" Height="20" HorizontalAlignment="Center"/><TextBlock Text="账本" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></TabItem.Header><ContentControl x:Name="LedgerHost" /></TabItem>
+                <TabItem Tag="角色归属"><TabItem.Header><StackPanel><materialDesign:PackIcon Kind="AccountMultiple" Width="20" Height="20" HorizontalAlignment="Center"/><TextBlock Text="角色" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></TabItem.Header><ContentControl x:Name="AccountHost" /></TabItem>
+                <TabItem Tag="备份"><TabItem.Header><StackPanel><materialDesign:PackIcon Kind="ArchiveArrowDown" Width="20" Height="20" HorizontalAlignment="Center"/><TextBlock Text="备份" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></TabItem.Header><ContentControl x:Name="BackupHost" /></TabItem>
+                <TabItem Tag="宏"><TabItem.Header><StackPanel><materialDesign:PackIcon Kind="Puzzle" Width="20" Height="20" HorizontalAlignment="Center"/><TextBlock Text="宏" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></TabItem.Header><ContentControl x:Name="MacroHost" /></TabItem>
+                <TabItem Tag="截图管理"><TabItem.Header><StackPanel><materialDesign:PackIcon Kind="ImageMultiple" Width="20" Height="20" HorizontalAlignment="Center"/><TextBlock Text="截图" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></TabItem.Header><ContentControl x:Name="ScreenshotHost" /></TabItem>
+                <TabItem Tag="设置"><TabItem.Header><StackPanel><materialDesign:PackIcon Kind="Cog" Width="20" Height="20" HorizontalAlignment="Center"/><TextBlock Text="设置" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></TabItem.Header><ContentControl x:Name="SettingsHost" /></TabItem>
             </TabControl>
         </Border>
     </Grid>

@@ -22,16 +22,21 @@ public sealed record DungeonMapInfo(int MapId, string Expansion, string Raid, st
 /// <summary>一个赛季（资料片）下的一个团队副本+难度：用于"按赛季列出全部团队副本"的 CD 总览。</summary>
 public sealed record DungeonRaidMode(string Raid, string Mode, string Label, IReadOnlyList<string> Bosses);
 
-/// <summary>一个赛季（资料片），如"丝路风语"。Order 用 jx3box 的 level 排，越大越新。只装团队副本(10/25人)。</summary>
-public sealed record DungeonSeason(string Name, int Order, IReadOnlyList<DungeonRaidMode> TeamRaids);
+/// <summary>资料片目录。Order 是版本顺序，不是角色等级；数值压缩后的等级不可用于判断新旧。</summary>
+public sealed record DungeonSeason(string Name, int Order, IReadOnlyList<DungeonRaidMode> TeamRaids)
+{
+    public int Level { get; init; }
+}
 
 /// <summary>
-/// 副本地图目录：mapId → <see cref="DungeonMapInfo"/>。优先读本地缓存（联网更新写入），
-/// 没有缓存就用随程序内嵌的 jx3box 数据快照。格式跟 jx3box fb_map.json 完全一致，所以
+/// 副本地图目录：mapId → <see cref="DungeonMapInfo"/>。本地缓存与内嵌快照合并，
+/// 避免旧缓存遮住新版地图。格式跟 jx3box fb_map.json 完全一致，所以
 /// 内嵌快照和联网下载的是同一种结构、可以直接替换。
 /// </summary>
 public sealed class DungeonCatalog
 {
+    public const string CurrentSeasonName = "苍生铸世";
+    public static readonly DateTime CurrentSeasonStartedAt = new(2026, 10, 29);
     // jx3box 官方开源数据仓库里的副本地图表（资料片→副本→maps[{map_id,mode}]+boss[]）。
     private const string SourceUrl = "https://raw.githubusercontent.com/JX3BOX/jx3box-data/master/data/fb/fb_map.json";
 
@@ -52,6 +57,7 @@ public sealed class DungeonCatalog
     }
 
     public int Count => _byMapId.Count;
+    public IReadOnlyCollection<DungeonMapInfo> Maps => _byMapId.Values;
 
     /// <summary>按赛季（资料片）分好的团队副本(10/25人)列表，越新的赛季排越前，用于"按赛季"CD 总览。</summary>
     public IReadOnlyList<DungeonSeason> Seasons => _seasons;
@@ -63,24 +69,13 @@ public sealed class DungeonCatalog
         mode.Contains("10人", StringComparison.Ordinal) || mode.Contains("25人", StringComparison.Ordinal);
 
     /// <summary>
-    /// "默认视角"（当前版本值得打的清单）的列，按顺序：阆风悬城 10/25普/25英/25挑(元心殿) + 会战弓月城
-    /// 25 英雄 + 冷/九/武/西/河/雷/达/白 各 10 人（只有 10 人掉当前版本有用的东西）。换 tier 改这个列表即可。
+    /// 苍生铸世正式服已开放的团队秘境。旧团本仍保留在全部视角与历史记录中。
     /// </summary>
     public static readonly IReadOnlyList<string> DefaultViewLabels = new[]
     {
-        "阆风悬城·10人普通",
-        "阆风悬城·25人普通",
-        "阆风悬城·25人英雄",
-        "阆风悬城·元心殿·25人挑战",
-        "会战弓月城·25人英雄",
-        "冷龙峰·10人普通",
-        "九老洞·10人普通",
-        "武狱黑牢·10人普通",
-        "西津渡·10人普通",
-        "河阳之战·10人普通",
-        "雷域大泽·10人普通",
-        "达摩洞·10人普通",
-        "白帝江关·10人普通",
+        "洛阳之战·10人普通",
+        "洛阳之战·25人普通",
+        "洛阳之战·25人英雄",
     };
 
     private static readonly HashSet<string> DefaultViewLabelSet = new(DefaultViewLabels, StringComparer.Ordinal);
@@ -92,6 +87,7 @@ public sealed class DungeonCatalog
     // 副本 → 单字简称（横轴列头用）。缚罪之渊=弓月城的挑战(独立本)；元心殿=阆风的挑战(独立本)。
     private static readonly Dictionary<string, string> RaidAbbrev = new(StringComparer.Ordinal)
     {
+        ["洛阳之战"] = "洛",
         ["阆风悬城"] = "阆",
         ["阆风悬城·元心殿"] = "阆",
         ["会战弓月城"] = "弓",
@@ -165,9 +161,10 @@ public sealed class DungeonCatalog
         "Couchpotato",
         "fb_map.json");
 
-    /// <summary>优先本地缓存（联网更新过的），否则用内嵌快照。任何异常都退回内嵌，保证永远能用。</summary>
+    /// <summary>缓存覆盖同编号数据，新内嵌地图不会丢失；缓存损坏时退回内嵌快照。</summary>
     public static DungeonCatalog Load()
     {
+        var embedded = LoadEmbedded();
         try
         {
             if (File.Exists(CachePath))
@@ -175,7 +172,7 @@ public sealed class DungeonCatalog
                 var cached = Parse(File.ReadAllText(CachePath));
                 if (cached.Count > 0)
                 {
-                    return cached;
+                    return Merge(embedded, cached);
                 }
             }
         }
@@ -184,7 +181,28 @@ public sealed class DungeonCatalog
             // 缓存坏了就当没有，用内嵌快照。
         }
 
-        return LoadEmbedded();
+        return embedded;
+    }
+
+    /// <summary>缓存覆盖同编号数据，但不能让旧缓存抹掉新版内嵌的地图与赛季。</summary>
+    public static DungeonCatalog Merge(DungeonCatalog embedded, DungeonCatalog cached)
+    {
+        var maps = new Dictionary<int, DungeonMapInfo>(embedded._byMapId);
+        foreach (var entry in cached._byMapId)
+        {
+            maps[entry.Key] = entry.Value;
+        }
+
+        var seasons = embedded.Seasons.Concat(cached.Seasons)
+            .GroupBy(season => season.Name, StringComparer.Ordinal)
+            .Select(group => new DungeonSeason(group.Key, group.Max(season => season.Order),
+                group.SelectMany(season => season.TeamRaids)
+                    .GroupBy(raid => raid.Label, StringComparer.Ordinal)
+                    .Select(raids => raids.Last()).ToList())
+                { Level = group.Last().Level })
+            .OrderByDescending(season => season.Order)
+            .ToList();
+        return new DungeonCatalog(maps, seasons);
     }
 
     private static DungeonCatalog LoadEmbedded()
@@ -316,11 +334,19 @@ public sealed class DungeonCatalog
 
             if (teamRaids.Count > 0)
             {
-                seasons.Add(new DungeonSeason(expansionName, level, teamRaids));
+                // 50级重构后比130级更新；兼容未带版本排序字段的旧缓存与上游数据。
+                var order = expansionName == "苍生铸世" ? 20261029 : level;
+                if (expansionElement.TryGetProperty("release_order", out var releaseOrder)
+                    && releaseOrder.ValueKind == JsonValueKind.Number
+                    && releaseOrder.TryGetInt32(out var explicitOrder))
+                {
+                    order = explicitOrder;
+                }
+                seasons.Add(new DungeonSeason(expansionName, order, teamRaids) { Level = level });
             }
         }
 
-        // 越新的赛季（level 越大）排越前。
+        // 资料片顺序与角色等级独立，避免等级压缩后新版本沉底。
         seasons.Sort((a, b) => b.Order.CompareTo(a.Order));
         return new DungeonCatalog(byMapId, seasons);
     }

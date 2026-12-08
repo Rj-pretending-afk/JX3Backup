@@ -160,6 +160,24 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void SettingsService_Persists_Ledger_Automatic_Scan_Preferences()
+    {
+        using var temp = new TempWorkspace();
+        var paths = new PortablePaths(temp.Root);
+        var settings = new SettingsService(paths);
+        settings.Load();
+        settings.Settings.LedgerAutomaticScanEnabled = false;
+        settings.Settings.LedgerAutomaticScanIntervalSeconds = 75;
+        settings.Save();
+
+        var restored = new SettingsService(paths);
+        restored.Load();
+
+        Assert.False(restored.Settings.LedgerAutomaticScanEnabled);
+        Assert.Equal(75, restored.Settings.LedgerAutomaticScanIntervalSeconds);
+    }
+
+    [Fact]
     public void Repository_Allows_Sect_First_Slot_Numbers()
     {
         using var temp = new TempWorkspace();
@@ -661,31 +679,18 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
-    public void DungeonCatalog_DefaultView_Is_The_Fixed_13_Column_List()
+    public void DungeonCatalog_DefaultView_Uses_Current_Released_Raids()
     {
-        // 默认视角 = 阆10/阆n/阆h/阆m(元心殿) + 弓h + 冷九武西河雷达白 各 10 人。
-        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城", "10人普通"));
-        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城", "25人普通"));
-        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城", "25人英雄"));
-        Assert.True(DungeonCatalog.IsDefaultViewMode("阆风悬城·元心殿", "25人挑战"));
-        Assert.True(DungeonCatalog.IsDefaultViewMode("会战弓月城", "25人英雄"));
-        Assert.True(DungeonCatalog.IsDefaultViewMode("西津渡", "10人普通"));
-        Assert.True(DungeonCatalog.IsDefaultViewMode("白帝江关", "10人普通"));
-
-        // 不在清单里的：太极宫/一之窟 10 人、弓月 10/25 普通、别的副本 25 人。
-        Assert.False(DungeonCatalog.IsDefaultViewMode("太极宫", "10人普通"));
-        Assert.False(DungeonCatalog.IsDefaultViewMode("一之窟", "10人普通"));
-        Assert.False(DungeonCatalog.IsDefaultViewMode("会战弓月城", "10人普通"));
-        Assert.False(DungeonCatalog.IsDefaultViewMode("会战弓月城", "25人普通"));
-        Assert.False(DungeonCatalog.IsDefaultViewMode("西津渡", "25人英雄"));
-
-        // 13 列，且每个 label 都能在内嵌真实数据里找到（防止写错副本/难度名）。
-        Assert.Equal(13, DungeonCatalog.DefaultViewLabels.Count);
+        Assert.Equal(new[] { "洛阳之战·10人普通", "洛阳之战·25人普通", "洛阳之战·25人英雄" },
+            DungeonCatalog.DefaultViewLabels);
+        Assert.False(DungeonCatalog.IsDefaultViewMode("洛阳之战", "25人挑战"));
+        Assert.False(DungeonCatalog.IsDefaultViewMode("阆风悬城", "25人英雄"));
         var catalog = DungeonCatalog.Load();
         foreach (var label in DungeonCatalog.DefaultViewLabels)
         {
-            Assert.True(catalog.FindTeamRaid(label) is not null, $"默认视角 label 在数据里找不到：{label}");
+            Assert.NotNull(catalog.FindTeamRaid(label));
         }
+        Assert.NotNull(catalog.FindTeamRaid("阆风悬城·25人英雄"));
     }
 
     [Fact]
@@ -1007,6 +1012,13 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void MacroEditor_Counts_Crlf_As_One_Game_Character()
+    {
+        Assert.Equal(3, MacroEditorEntryViewModel.CountGameCharacters("a\r\n\r\n"));
+        Assert.Equal(3, MacroEditorEntryViewModel.CountGameCharacters("a\n\n"));
+    }
+
+    [Fact]
     public void MacroBankStore_Saves_And_Loads_Items_And_Tags()
     {
         using var temp = new TempWorkspace();
@@ -1032,6 +1044,22 @@ public sealed class CoreServiceTests
         Assert.Equal("少林", loadedItem.SectTag);
         Assert.Equal(tag.Id, Assert.Single(loadedItem.TagIds));
         Assert.Contains("/cast 技能A", loadedItem.Command);
+    }
+
+    [Fact]
+    public void MacroImport_Deduplicates_Within_Sect_But_Preserves_CrossSect_Copy()
+    {
+        var existing = new[]
+        {
+            new MacroBankItem(
+                2, Guid.NewGuid(), 7, "循环", "", "/cast 三星临", 0,
+                "少林", "#C8922E", Array.Empty<Guid>(), "account/server/role",
+                DateTime.Now, DateTime.Now)
+        };
+        var incoming = new GameMacroEntry(1, "循环", "", "/cast 三星临", 0, "{}");
+
+        Assert.True(MacroPresetManagerViewModel.IsDuplicateMacro(existing, incoming, "少林"));
+        Assert.False(MacroPresetManagerViewModel.IsDuplicateMacro(existing, incoming, "衍天宗"));
     }
 
     [Fact]
@@ -1631,6 +1659,43 @@ public sealed class CoreServiceTests
         Assert.Equal("loginA", record.Account);
         Assert.Equal("roleA", record.CharacterName);
         Assert.Equal("serverA", record.Server);
+
+        var assignedRecord = Assert.Single(reader.ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["loginA"] = ["roleA"]
+            }));
+        Assert.Equal("roleA", assignedRecord.CharacterName);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Rejects_Historical_Character_Not_Assigned_To_Profile()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "270215977666704955@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+        CreateUserDataDatabase(accountRoot, "270215977666704955", "loginA", "已删除角色", "serverA");
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784094000, '团长', '拍团目前总收入为：70000金，补贴总费用：0金， 实际可用分配金额：70000金， 分配人数：25， 每人底薪：2800金。', '');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["loginA"] = ["当前角色"]
+            });
+
+        Assert.Empty(records);
     }
 
     [Fact]
@@ -1676,6 +1741,230 @@ public sealed class CoreServiceTests
     }
 
     [Fact]
+    public void MingYiGkpLedgerReader_Builds_Unsettled_Raid_From_Append_And_Own_Purchase()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784093900, '角色A·服务器', '[房间][角色A·服务器]：[角色A·服务器]花费[1金砖1000金]购买了[测试装备甲]', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_MONEY', 1784093950, '', '你获得：500000。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784094000, '角色A·服务器', '[房间][角色A·服务器]：[角色A·服务器]于 25人普通阆风悬城 向团队里追加了[5000金]，请打开拍团记录界面查看。', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_WHISPER', 1784094010, '角色A·服务器', '[房间][角色A·服务器]：[角色A·服务器]花费[200金]购买了[测试装备乙]', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>> { ["accountA"] = ["角色A"] });
+
+        var record = Assert.Single(records);
+        Assert.StartsWith("accountA:chat-open:", record.SourceId);
+        Assert.Equal("25人普通阆风悬城", record.RaidName);
+        Assert.Equal(0, record.IncomeGold);
+        Assert.Equal(11200, record.ExpenseGold);
+        Assert.Equal(2, record.DropCount);
+        Assert.Contains("尚未检测到最终结算摘要", record.Summary);
+        Assert.DoesNotContain(records, item => item.IncomeSource == "其他收入");
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Uses_Post_Auction_Money_As_Open_Raid_Leader_Income()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_MONEY', 1784093800, '', '你获得：1000。', '<text>text="10" name="Text_Gold"</text>');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784093900, '角色A·服务器', '[角色A·服务器]将[装备甲]以[5000金]记录给了[队员甲·服务器]', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784093910, '队员甲·服务器', '[队员甲·服务器]花费[5000金]购买了[装备甲]', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_ROOM', 1784093920, '角色A·服务器', '[角色A·服务器]将[装备乙]以[3000金]记录给了[队员乙·服务器]', '');
+                INSERT INTO ChatLog VALUES (5, 'MSG_ROOM', 1784093930, '队员乙·服务器', '[队员乙·服务器]花费[3000金]购买了[装备乙]', '');
+                INSERT INTO ChatLog VALUES (6, 'MSG_ROOM', 1784094000, '角色A·服务器', '[角色A·服务器]于 25人普通阆风悬城 向团队里追加了[5000金]，请打开拍团记录界面查看。', '');
+                INSERT INTO ChatLog VALUES (7, 'MSG_MONEY', 1784094050, '', '你获得：234000。', '<text>text="2340" name="Text_Gold"</text><text>text="0" name="Text_Silver"</text><text>text="0" name="Text_Copper"</text>');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var record = Assert.Single(new MingYiGkpLedgerReader().ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>> { ["accountA"] = ["角色A"] }));
+
+        Assert.Contains(":chat-open:", record.SourceId, StringComparison.Ordinal);
+        Assert.Equal(2340, record.IncomeGold);
+        Assert.Equal(0, record.ExpenseGold);
+        Assert.Contains("团长实际到账 2340 金", record.Summary);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Splits_Leader_Raids_From_Dungeon_Entry_Messages()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_PARTY', 1784093000, '队员', '[小队][队员]：队员进入了范阳夜变', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784093010, '角色A', '[角色A]将[甲]以[300金]记录给了[队员甲]', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784093020, '队员甲', '[队员甲]花费[300金]购买了[甲]', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_ROOM', 1784093030, '角色A', '[角色A]将[乙]以[2500金]记录给了[队员乙]', '');
+                INSERT INTO ChatLog VALUES (5, 'MSG_ROOM', 1784093040, '队员乙', '[队员乙]花费[2500金]购买了[乙]', '');
+                INSERT INTO ChatLog VALUES (6, 'MSG_MONEY', 1784093100, '', '你获得：28000。', '<text>text="280" name="Text_Gold"</text>');
+                INSERT INTO ChatLog VALUES (7, 'MSG_PARTY', 1784093200, '队员', '[小队][队员]：队员进入了敖龙岛', '');
+                INSERT INTO ChatLog VALUES (8, 'MSG_ROOM', 1784093210, '角色A', '[角色A]将[丙]以[2500金]记录给了[队员丙]', '');
+                INSERT INTO ChatLog VALUES (9, 'MSG_ROOM', 1784093220, '队员丙', '[队员丙]花费[2500金]购买了[丙]', '');
+                INSERT INTO ChatLog VALUES (10, 'MSG_ROOM', 1784093230, '角色A', '[角色A]将[丁]以[100金]记录给了[队员丁]', '');
+                INSERT INTO ChatLog VALUES (11, 'MSG_ROOM', 1784093240, '队员丁', '[队员丁]花费[100金]购买了[丁]', '');
+                INSERT INTO ChatLog VALUES (12, 'MSG_ROOM', 1784093250, '角色A', '[角色A]将[银环玉扣]以[600金]记录给了[角色A]', '');
+                INSERT INTO ChatLog VALUES (13, 'MSG_ROOM', 1784093260, '角色A', '[角色A]花费[600金]购买了[银环玉扣]', '');
+                INSERT INTO ChatLog VALUES (14, 'MSG_MONEY', 1784093300, '', '你获得：32000。', '<text>text="320" name="Text_Gold"</text>');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root,
+                new Dictionary<string, IReadOnlyCollection<string>> { ["accountA"] = ["角色A"] })
+            .OrderBy(record => record.RecordTime)
+            .ToList();
+
+        Assert.Equal(2, records.Count);
+        Assert.Equal("范阳夜变", records[0].RaidName);
+        Assert.Equal(280, records[0].IncomeGold);
+        Assert.Equal(0, records[0].ExpenseGold);
+        Assert.Equal("敖龙岛", records[1].RaidName);
+        Assert.Equal(320, records[1].IncomeGold);
+        Assert.Equal(600, records[1].ExpenseGold);
+        Assert.Equal("银环玉扣", Assert.Single(records[1].OwnDrops).ItemName);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Replaces_Open_Raid_With_Final_Settlement_And_Excludes_Raid_Money()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784093900, '角色A·服务器', '[房间][角色A·服务器]：[角色A·服务器]花费[200金]购买了[测试装备]', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784094000, '角色A·服务器', '[房间][角色A·服务器]：[角色A·服务器]于 25人普通阆风悬城 向团队里追加了[5000金]，请打开拍团记录界面查看。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_MONEY', 1784094030, '', '你获得：500000。', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_ROOM', 1784094060, '团长', '拍团目前总收入为：70000金，补贴总费用：500金， 实际可用分配金额：69500金， 分配人数：25， 每人底薪：2780金。', '');
+                INSERT INTO ChatLog VALUES (5, 'MSG_MONEY', 1784094120, '', '你获得：27800000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>> { ["accountA"] = ["角色A"] });
+
+        var record = Assert.Single(records);
+        Assert.StartsWith("accountA:chat:", record.SourceId);
+        Assert.Equal("阆风悬城·25人普通", record.RaidName);
+        Assert.Equal(2780, record.IncomeGold);
+        Assert.Equal(200, record.ExpenseGold);
+        Assert.DoesNotContain(records, item => item.SourceId.Contains(":chat-open:", StringComparison.Ordinal));
+        Assert.DoesNotContain(records, item => item.IncomeSource == "其他收入");
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Does_Not_Reopen_Raid_When_Append_Follows_Settlement()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784093900, '角色A·服务器', '[角色A·服务器]花费[200金]购买了[测试装备]', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784094000, '团长', '拍团目前总收入为：70000金，补贴总费用：500金， 实际可用分配金额：69500金， 分配人数：25， 每人底薪：2780金。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784094010, '角色A·服务器', '[角色A·服务器]于 25人普通阆风悬城 向团队里追加了[500金]，请打开拍团记录界面查看。', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_MONEY', 1784094060, '', '你获得：27800000。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>> { ["accountA"] = ["角色A"] });
+
+        var record = Assert.Single(records);
+        Assert.Equal(2780, record.IncomeGold);
+        Assert.Equal(200, record.ExpenseGold);
+        Assert.DoesNotContain(":chat-open:", record.SourceId, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MingYiGkpLedgerReader_Splits_Adjacent_Open_Raids_Without_Reusing_Purchases()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        var chatRoot = Path.Combine(accountRoot, "userdata", "chat_log");
+        Directory.CreateDirectory(chatRoot);
+
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(chatRoot, "chatlog_test.v2.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE ChatLog (hash INTEGER NOT NULL, type TEXT NOT NULL, time INTEGER NOT NULL,
+                    talker TEXT NOT NULL, text TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY(time, hash));
+                INSERT INTO ChatLog VALUES (1, 'MSG_ROOM', 1784093900, '角色A·服务器', '[角色A·服务器]花费[200金]购买了[甲副本装备]', '');
+                INSERT INTO ChatLog VALUES (2, 'MSG_ROOM', 1784094000, '角色A·服务器', '[角色A·服务器]于 25人普通阆风悬城 向团队里追加了[5000金]，请打开拍团记录界面查看。', '');
+                INSERT INTO ChatLog VALUES (3, 'MSG_ROOM', 1784097500, '角色A·服务器', '[角色A·服务器]花费[900金]购买了[乙副本装备]', '');
+                INSERT INTO ChatLog VALUES (4, 'MSG_ROOM', 1784097600, '角色A·服务器', '[角色A·服务器]于 25人英雄会战弓月城 向团队里追加了[8000金]，请打开拍团记录界面查看。', '');
+                """;
+            create.ExecuteNonQuery();
+        }
+
+        var records = new MingYiGkpLedgerReader().ReadAll(temp.Root,
+            new Dictionary<string, IReadOnlyCollection<string>> { ["accountA"] = ["角色A"] })
+            .OrderBy(record => record.RecordTime)
+            .ToList();
+
+        Assert.Equal(2, records.Count);
+        Assert.Equal("25人普通阆风悬城", records[0].RaidName);
+        Assert.Equal(200, records[0].ExpenseGold);
+        Assert.Single(records[0].OwnDrops);
+        Assert.Equal("25人英雄会战弓月城", records[1].RaidName);
+        Assert.Equal(900, records[1].ExpenseGold);
+        Assert.Single(records[1].OwnDrops);
+    }
+
+    [Fact]
     public void MingYiGkpLedgerReader_Groups_Other_Money_By_Day_And_Excludes_Settlement_Pay()
     {
         using var temp = new TempWorkspace();
@@ -1703,18 +1992,18 @@ public sealed class CoreServiceTests
             ["accountA"] = ["角色A"]
         });
 
-        var other = Assert.Single(records, record => record.IncomeSource == "其他");
-        Assert.Equal(16869.04m, other.IncomeGold);
+        var other = Assert.Single(records, record => record.IncomeSource == "其他收入");
+        Assert.Equal(16869m, other.IncomeGold);
         Assert.Equal("聊天", other.ScanSource);
         Assert.Contains("2 笔", other.Summary);
-        Assert.Equal(2800m, Assert.Single(records, record => record.IncomeSource == "工资").IncomeGold);
+        Assert.Equal(2800m, Assert.Single(records, record => record.IncomeSource == "副本收入").IncomeGold);
     }
 
     [Fact]
     public void Quick_Entry_Raids_Use_Requested_Order()
     {
         Assert.Equal(
-            new[] { "25人普通阆风悬城", "25人英雄阆风悬城", "25人挑战阆风悬城·元心殿", "百战异闻录", "试炼之地", "其他" },
+            new[] { "10人普通洛阳之战", "25人普通洛阳之战", "25人英雄洛阳之战", "南山马场·5人英雄", "昊渊极·5人英雄", "玄元观·5人英雄", "大阳津·5人英雄", "25人普通阆风悬城", "25人英雄阆风悬城", "25人挑战阆风悬城·元心殿", "百战异闻录", "试炼之地", "其他" },
             JX3ConfigSwitcher.Ledger.RaidBossCatalog.QuickEntryRaids);
     }
 
@@ -2038,6 +2327,158 @@ public sealed class CoreServiceTests
             version.Kind == SaveKind.AutoSnapshot
             && version.SlotNumber == 0
             && version.SourcePath == targetPath);
+    }
+
+    [Fact]
+    public void MingYiCombatLogReader_Parses_Reliable_Kill_And_Wipe_Signals()
+    {
+        using var temp = new TempWorkspace();
+        var combatRoot = Path.Combine(temp.Root, "accountA@zhcn_hd", "userdata", "combat_logs");
+        Directory.CreateDirectory(combatRoot);
+        var killPath = Path.Combine(combatRoot, "2026-07-22-20-10-00-25人英雄阆风悬城(795)-唐醉(137117).jcl");
+        File.WriteAllLines(killPath,
+        [
+            "0\t0\t1784722200\t0\t1\t{true,\"fight\",0}",
+            "0\t0\t1784722201\t0\t8\t{9001,\"唐醉\",137117,0,0,0,0,0}",
+            "0\t0\t1784722202\t0\t9\t{9001,true,100,100}",
+            "0\t0\t1784722500\t0\t9\t{9001,false,0,100}",
+            "0\t0\t1784722501\t0\t1\t{false,\"fight\",300}"
+        ]);
+        var wipePath = Path.Combine(combatRoot, "2026-07-22-21-10-00-25人英雄阆风悬城(795)-唐醉(137117).jcl");
+        File.WriteAllLines(wipePath,
+        [
+            "0\t0\t1784725800\t0\t1\t{true,\"fight\",0}",
+            "0\t0\t1784725801\t0\t8\t{9002,\"唐醉\",137117,0,0,0,0,0}",
+            "0\t0\t1784725802\t0\t9\t{9002,true,100,100}",
+            "0\t0\t1784725900\t0\t9\t{9002,false,80,100}",
+            "0\t0\t1784725901\t0\t7\t{9002}",
+            "0\t0\t1784725902\t0\t1\t{false,\"fight\",100}"
+        ]);
+
+        var reader = new MingYiCombatLogReader(temp.Root);
+        var kill = reader.Read(killPath, ["唐醉"]);
+        var wipe = reader.Read(wipePath, ["唐醉"]);
+        reader.FlushPersistentCache();
+
+        Assert.NotNull(kill);
+        Assert.Equal("accountA", kill!.Account);
+        Assert.Equal(795, kill.MapId);
+        Assert.Equal(CombatLogVerdict.Kill, kill.Verdict);
+        Assert.Equal(CombatLogVerdict.Wipe, wipe!.Verdict);
+        Assert.True(File.Exists(Path.Combine(temp.Root, "data", "cache", "jcl-evidence-v1.json")));
+    }
+
+    [Fact]
+    public void MingYiRaidScanService_Filters_Records_Without_Financial_Activity()
+    {
+        var empty = new MingYiGkpLedgerRecord(
+            "empty", "account", "副本", DateTime.Now, 0, 0, 0, 0, [], [], "角色", "服务器", "JCL only");
+        var income = empty with { IncomeGold = 1 };
+        var expense = empty with { ExpenseGold = 1 };
+
+        Assert.False(MingYiRaidScanService.HasFinancialActivity(empty));
+        Assert.True(MingYiRaidScanService.HasFinancialActivity(income));
+        Assert.True(MingYiRaidScanService.HasFinancialActivity(expense));
+    }
+
+    [Fact]
+    public void MingYiRaidScanService_Infers_Missing_Sequential_Boss_After_Disconnect()
+    {
+        var time = new DateTime(2026, 8, 5, 17, 30, 0);
+        var bosses = new[] { "一号", "二号", "三号", "四号", "五号" };
+        var logs = new[]
+        {
+            CombatEvidence("1", "一号", CombatLogVerdict.Kill, time),
+            CombatEvidence("2", "二号", CombatLogVerdict.Kill, time.AddMinutes(3)),
+            CombatEvidence("3", "三号", CombatLogVerdict.Kill, time.AddMinutes(6)),
+            CombatEvidence("4", "四号", CombatLogVerdict.Wipe, time.AddMinutes(9)),
+            CombatEvidence("5", "五号", CombatLogVerdict.Kill, time.AddMinutes(12))
+        };
+
+        var inferred = MingYiRaidScanService.InferSequentialKills(logs, bosses);
+
+        Assert.Equal(bosses, inferred.Select(item => item.BossName));
+        Assert.All(inferred, item => Assert.Equal(CombatLogVerdict.Kill, item.Verdict));
+        Assert.Contains("掉线", inferred[3].VerdictReason);
+    }
+
+    [Fact]
+    public void MingYiRaidScanService_Does_Not_Infer_Bosses_After_Furthest_Kill()
+    {
+        var time = new DateTime(2026, 8, 5, 17, 30, 0);
+        var bosses = new[] { "一号", "二号", "三号", "四号", "五号" };
+        var logs = new[]
+        {
+            CombatEvidence("1", "一号", CombatLogVerdict.Kill, time),
+            CombatEvidence("2", "二号", CombatLogVerdict.Wipe, time.AddMinutes(3))
+        };
+
+        var inferred = MingYiRaidScanService.InferSequentialKills(logs, bosses);
+
+        Assert.Equal(new[] { "一号" }, inferred.Select(item => item.BossName));
+    }
+
+    [Fact]
+    public void MingYiRaidScanService_Accepts_Empty_Combat_Log_Sequence()
+    {
+        Assert.Empty(MingYiRaidScanService.InferSequentialKills([], ["一号"]));
+    }
+
+    private static MingYiCombatLogEvidence CombatEvidence(
+        string id, string bossName, CombatLogVerdict verdict, DateTime time) => new(
+        id, "account", $"{id}.jcl", time, "副本", 1, bossName, 1, bossName,
+        time, time.AddMinutes(1), verdict, verdict == CombatLogVerdict.Kill ? "击杀" : "未确认");
+
+    [Fact]
+    public void MingYiDataSourceDiagnosticService_Only_Returns_Selected_Accounts()
+    {
+        using var temp = new TempWorkspace();
+        foreach (var account in new[] { "accountA", "accountB" })
+        {
+            var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", $"{account}@zhcn_hd", "userdata");
+            var chatRoot = Path.Combine(accountRoot, "chat_log");
+            Directory.CreateDirectory(chatRoot);
+            File.WriteAllText(Path.Combine(chatRoot, "chatlog_1.v2.db"), string.Empty);
+        }
+        var combatRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd", "userdata", "combat_logs");
+        Directory.CreateDirectory(combatRoot);
+        File.WriteAllText(Path.Combine(combatRoot, "2026-07-22-20-10-00-25人英雄阆风悬城(795)-唐醉(137117).jcl"), string.Empty);
+
+        var status = Assert.Single(new MingYiDataSourceDiagnosticService().Inspect(temp.Root, ["accountA"]));
+
+        Assert.Equal("accountA", status.Account);
+        Assert.True(status.HasChat);
+        Assert.True(status.HasCombatLog);
+    }
+
+    [Fact]
+    public void MingYiDataSourceDiagnosticService_Reads_Current_CombatLog_Enable_Key()
+    {
+        using var temp = new TempWorkspace();
+        var accountRoot = Path.Combine(temp.Root, "bin", "zhcn_hd", "interface", "my#data", "accountA@zhcn_hd");
+        Directory.CreateDirectory(Path.Combine(accountRoot, "userdata", "chat_log"));
+        var configRoot = Path.Combine(accountRoot, "config");
+        Directory.CreateDirectory(configRoot);
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(configRoot, "settings.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE data (key NVARCHAR(256), value BLOB); INSERT INTO data VALUES ($key, $value);";
+            command.Parameters.AddWithValue("$key", "MY_CombatLogs.bEnable");
+            command.Parameters.Add("$value", SqliteType.Blob).Value = new byte[]
+            {
+                (byte)'t', 2, 0,
+                (byte)'s', 1, 0, (byte)'v', (byte)'s', 0, 0,
+                (byte)'s', 1, 0, (byte)'d', (byte)'b', 1, 0, 0, 0
+            };
+            command.ExecuteNonQuery();
+        }
+
+        var status = Assert.Single(new MingYiDataSourceDiagnosticService().Inspect(temp.Root, ["accountA"]));
+
+        Assert.True(status.CombatLogEnabled);
+        Assert.False(status.HasCombatLog);
+        Assert.Contains("已开启", status.Summary);
     }
 
     private static BackupService CreateBackupService(string root, ProfileRepository repository)

@@ -94,7 +94,8 @@ namespace JX3ConfigSwitcher.Profiles;
                         role.Kungfu,
                         role.EquipmentScore,
                         profile?.Name,
-                        role.IsArchived);
+                        role.IsArchived,
+                        role.HasProfileOverride);
                 })
                 .ToList();
         }
@@ -105,6 +106,25 @@ namespace JX3ConfigSwitcher.Profiles;
                 ? null
                 : _profileStore.GetProfiles().FirstOrDefault(item => string.Equals(item.Name, profileName, StringComparison.OrdinalIgnoreCase));
             _profileStore.AssignAccount(account, profile?.Id);
+        }
+
+        public void AssignRolesToProfile(IReadOnlyList<string> characterKeys, string? profileName)
+        {
+            var profile = string.IsNullOrWhiteSpace(profileName)
+                ? null
+                : _profileStore.GetProfiles().FirstOrDefault(item => string.Equals(item.Name, profileName, StringComparison.OrdinalIgnoreCase));
+            foreach (var characterKey in characterKeys.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                _profileStore.AssignRole(characterKey, profile?.Id);
+            }
+        }
+
+        public void ResetRolesToAccount(IReadOnlyList<string> characterKeys)
+        {
+            foreach (var characterKey in characterKeys.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                _profileStore.ResetRoleToAccount(characterKey);
+            }
         }
 
         public void SetRoleArchived(string characterKey, bool isArchived)

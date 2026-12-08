@@ -21,7 +21,7 @@
 | 装备、背包快照 | 同目录 `equip_stat.v4.db`、`bag_stat.v4.db` | 已验证 SQLite | 装分、装备套装、物品和银行统计 |
 | 茗伊聊天 | `.../userdata/chat_log/chatlog_*.v2.db` | 已解析 | 金币、拍卖、结算聊天还原 |
 | 茗伊金团 | `.../userdata/gkp/*.gkp.jx3dat` | 容器和加密算法已定位，缺业务密钥 | 目前用文件名 + 聊天还原；直接解密后可得到完整掉落/账目 |
-| 茗伊战斗日志 | `.../userdata/combat_logs/*.jcl` | 文件名可直接解析 | 副本、地图 ID、首领、时间；正文格式待研究 |
+| 茗伊战斗日志 | `.../userdata/combat_logs/*.jcl` | 文件名与 GBK 正文均已解析 | 副本、地图 ID、首领、击杀/灭团、时间与 Boss CD 证据 |
 | 剑心设置 | `interface/JX#DATA` | 明文 Lua | 可逐项读取，当前已整目录备份 |
 | 菜盘/LM 设置 | `interface/lm#data/<账号>/config/settings.db` | 与茗伊相同的 SQLite/BLOB | 已逐项显示并备份 config，不含邮件 |
 | SG 角色数据 | `interface/SG#data/<guid>.jx3dat` | AES SaveData，长度 `16n+1` | 业务密钥未知；已做原文件备份恢复 |
@@ -129,7 +129,7 @@ CREATE TABLE data (key NVARCHAR(256), value BLOB)
 - `MY_GKPLoot.anchor`
 - `MY_ChatLog.bAutoConnectDB`
 - `MY_ChatLog.tUncheckedChannel`
-- `MY_CombatLogs.bEnableInDungeon`
+- `MY_CombatLogs.bEnable`（新版）/ `MY_CombatLogs.bEnableInDungeon`（旧版）
 - `MY_RoleStatistics_DungeonStat.bSaveDB`
 - `MY_Cataclysm.*`（团队框架大量细项）
 - `MY_LifeBar.*`、`MY_Notify.anchor`、`MY_Recount.*`、`MY_TeamMon.*`
@@ -187,6 +187,19 @@ CREATE TABLE data (key NVARCHAR(256), value BLOB)
 密文不同且业务密钥未知。
 
 ## 5. `.gkp.jx3dat` / 加密 SaveData 容器
+
+2026-07-24 团长实测：未归档的实时团账保存在 `userdata/gkp/current.gkp.jx3dat`，
+离开副本后仍可能只保留 `current` 而没有带日期的归档文件。当团长未广播最终“每人底薪”时，
+聊天库仍可通过以下证据还原：
+
+- 团长的“将装备以 X 金记录给了某人”可标识团长角色。
+- 全团“花费 X 金购买了装备”可还原成交额和掉落明细。
+- 拍卖结束后的 `MSG_MONEY` 大额变化可作为团长实际到账；前面每个 Boss 重复出现的小额金钱要排除。
+- `ChatLog.text` 中的金钱原始数值实测为 `1/100 金`；应优先解析 `ChatLog.msg` 的
+  `Text_Gold` / `Text_Silver` / `Text_Copper`。例如 `text=你获得：234000`在 `msg` 中是 `Text_Gold=2340`。
+- 10 人连刷可能完全没有“向团队里追加资金”，但聊天会有“某队员进入了范阳夜变/敖龙岛/狼牙堡·狼神殿”。
+  该消息可作为场次起点，下一条进入副本消息是上一场的结束边界。成交总额除以 10 与拍卖后团长 `MSG_MONEY`
+  完全相等时，可确认为团长工资。2026-07-25 戍月实测三场为 `2800/10=280`、`3200/10=320`、`2100/10=210`。
 
 ### 5.1 已确认的 AES 外层
 
@@ -246,6 +259,16 @@ GKP 文件时间/文件名补充副本名，金额和本人装备均从聊天数
 
 AES 外层已实现为 `Jx3EncryptedSaveData`，包括长度/裁剪校验、客户端一致的 MD5 派生和 SaveData
 四字节头验证。拿到业务密钥后可直接接入扫描器，剩余工作是解析/解压 SaveData 内层。
+
+### 5.4 JCL 战斗记录（2026-07-23）
+
+战斗记录文件名包含开始时间、地图 ID 与 Boss 模板 ID，正文使用 GBK。当前解析器读取事件类型
+`1/5/7/8/9`，综合以下证据判断击杀：配置 Boss 的直接事件、宝箱生成、战斗状态结束、血量归零、
+分身离场时间，以及真实 Boss 实体路径/复活事件。单纯进入战斗或日志结束不会被当作击杀。
+
+茗伊新版开关为 `MY_CombatLogs.bEnable`，旧版为 `MY_CombatLogs.bEnableInDungeon`。此开关只影响之后是否生成 JCL，不能补写旧副本。
+待确认记录按同地图两小时内聚合，再与聊天结算按账号、角色和时间窗合并；因此 JCL 负责 Boss/CD，
+聊天负责确定金额和本人获得物品。纯 JCL 可以生成金额为 0 的可编辑候选，纯聊天则不会补造 Boss。
 
 ## 6. 六个目标角色的现状
 

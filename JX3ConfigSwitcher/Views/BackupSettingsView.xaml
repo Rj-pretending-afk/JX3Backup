@@ -17,6 +17,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- Profile 管理：当前 Profile 在标题栏切换，这里新建/删除（删除二级确认）。 -->
@@ -128,6 +129,28 @@
                         </StackPanel>
                     </Border>
                 </Grid>
+
+            <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="总数据备份" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock Text="导出 Profile、账本、设置、宏预设、备份与快照。数据包为可校验的 .jx3backup 文件。"
+                                   Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,5,0,12"/>
+                        <Button Content="选择位置并导出" Command="{Binding ExportTotalDataCommand}"
+                                Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                        <TextBlock Text="恢复总数据" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock Text="导入前检查 manifest 和 SHA-256；校验失败不会改动现有数据。成功后重启应用完成替换。"
+                                   Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,5,0,12"/>
+                        <Button Content="选择数据包并导入" Command="{Binding ImportTotalDataCommand}"
+                                Style="{StaticResource DangerButton}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                    <TextBlock Grid.ColumnSpan="2" Text="{Binding TotalDataStatus}" Style="{StaticResource MutedText}"
+                               VerticalAlignment="Bottom" Margin="0,76,0,0" TextWrapping="Wrap"/>
+                </Grid>
+            </Border>
         </Grid>
     </ScrollViewer>
 </UserControl>

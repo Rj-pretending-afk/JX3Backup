@@ -12,6 +12,7 @@ public sealed class GameScanner
     private readonly IReadOnlyList<string> _candidateRoots;
     private readonly Func<IEnumerable<string>> _registryPathProvider;
     private readonly MingYiRoleInfoReader _roleInfoReader;
+    private string[]? _registryCandidates;
 
     public GameScanner(
         IEnumerable<string>? candidateRoots = null,
@@ -32,7 +33,10 @@ public sealed class GameScanner
         }
 
         roots.AddRange(_candidateRoots);
-        roots.AddRange(_registryPathProvider().SelectMany(ExpandCandidatePath));
+        // 注册表里的安装路径在程序运行期间不会变：只读一次。账本自动扫描每 30 秒调用一次这里，
+        // 以前每次都要把「卸载」注册表下的几百个子项全部打开读一遍。
+        _registryCandidates ??= _registryPathProvider().SelectMany(ExpandCandidatePath).ToArray();
+        roots.AddRange(_registryCandidates);
         var found = roots
             .Where(path => Directory.Exists(path))
             .Select(NormalizeGameRoot)

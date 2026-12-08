@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using JX3ConfigSwitcher.Services;
 using JX3ConfigSwitcher.ViewModels;
 
@@ -15,10 +20,14 @@ public partial class MacroPresetManagerView : UserControl
 {
     private MacroPresetManagerViewModel? _viewModel;
     private Point _dragStartPoint;
+    private Popup? _macroDragPopup;
+    private FrameworkElement? _macroDragSource;
+    private FrameworkElement? _macroDropTarget;
 
     public MacroPresetManagerView()
     {
         InitializeComponent();
+        PreviewDragOver += (_, _) => UpdateMacroDragPreviewPosition();
         DataContextChanged += (_, _) =>
         {
             if (_viewModel is not null)
@@ -37,7 +46,7 @@ public partial class MacroPresetManagerView : UserControl
     /// <summary>双击宏卡 / 点＋新建后：切到编辑器 tab。</summary>
     private void OnEditRequested()
     {
-        MacroTabs.SelectedIndex = 1;
+        MacroTabs.SelectedIndex = 2;
     }
 
     /// <summary>
@@ -174,7 +183,7 @@ public partial class MacroPresetManagerView : UserControl
         }
 
         var text = MacroCommandTextBox.Text ?? string.Empty;
-        var length = text.Length;
+        var length = MacroEditorEntryViewModel.CountGameCharacters(text);
         var overLimit = length > MacroEditorEntryViewModel.CommandMaxLength;
         CaretCounterText.Text = $"{length}/{MacroEditorEntryViewModel.CommandMaxLength}";
         CaretCounterText.Foreground = overLimit
@@ -236,13 +245,20 @@ public partial class MacroPresetManagerView : UserControl
             return;
         }
 
-        DragDrop.DoDragDrop(element, item, DragDropEffects.Move);
+        RunMacroDrag(element, item, [item]);
     }
 
     private void BankItem_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(typeof(MacroBankItemViewModel)) ? DragDropEffects.Move : DragDropEffects.None;
+        if (e.Effects == DragDropEffects.Move && sender is FrameworkElement target) SetMacroDropTarget(target);
+        UpdateMacroDragPreviewPosition();
         e.Handled = true;
+    }
+
+    private void BankItem_DragLeave(object sender, DragEventArgs e)
+    {
+        if (ReferenceEquals(sender, _macroDropTarget)) ResetMacroDropTarget();
     }
 
     private void BankItem_Drop(object sender, DragEventArgs e)
@@ -254,6 +270,7 @@ public partial class MacroPresetManagerView : UserControl
             return;
         }
 
+        ResetMacroDropTarget();
         _viewModel.ReorderItem(dragged.Item.Id, target.Item.Id);
         e.Handled = true;
     }
@@ -516,7 +533,7 @@ public partial class MacroPresetManagerView : UserControl
         // 拖已多选集合里的一员 = 拖整组；否则只拖这一个。
         var selected = ApplyMacroList.SelectedItems.Cast<MacroBankItemViewModel>().ToList();
         var macros = selected.Count > 1 && selected.Contains(item) ? selected : new List<MacroBankItemViewModel> { item };
-        DragDrop.DoDragDrop(element, new ApplyMacroDrag(macros), DragDropEffects.Copy);
+        RunMacroDrag(element, new ApplyMacroDrag(macros), macros);
     }
 
     private void ApplyRoleCard_DragEnter(object sender, DragEventArgs e)
@@ -534,6 +551,7 @@ public partial class MacroPresetManagerView : UserControl
     private void ApplyRoleCard_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(typeof(ApplyMacroDrag)) ? DragDropEffects.Copy : DragDropEffects.None;
+        UpdateMacroDragPreviewPosition();
         e.Handled = true;
     }
 
@@ -556,5 +574,158 @@ public partial class MacroPresetManagerView : UserControl
         }
 
         _viewModel.ApplyMacrosToCharacter(drag.Macros, card.Character);
+    }
+
+    private void RunMacroDrag(
+        FrameworkElement source,
+        object payload,
+        IReadOnlyList<MacroBankItemViewModel> macros)
+    {
+        _macroDragSource = source;
+        AnimateMacroDragSource(source, true);
+        StartMacroDragPreview(macros);
+        try
+        {
+            DragDrop.DoDragDrop(source, payload, payload is ApplyMacroDrag ? DragDropEffects.Copy : DragDropEffects.Move);
+        }
+        finally
+        {
+            ResetMacroDropTarget();
+            StopMacroDragPreview();
+            AnimateMacroDragSource(source, false);
+            _macroDragSource = null;
+        }
+    }
+
+    private void StartMacroDragPreview(IReadOnlyList<MacroBankItemViewModel> macros)
+    {
+        StopMacroDragPreview();
+        var first = macros[0];
+        var accent = TryBrush(first.SectColor) ?? TryFindResource("AccentBrush") as Brush ?? Brushes.MediumPurple;
+        var background = TryFindResource("InputBrush") as Brush ?? Brushes.Black;
+        var text = TryFindResource("TextBrush") as Brush ?? Brushes.White;
+        var muted = TryFindResource("MutedBrush") as Brush ?? Brushes.Gray;
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock
+        {
+            Text = macros.Count == 1 ? first.Name : $"{first.Name} 等 {macros.Count} 个宏",
+            Foreground = accent,
+            FontSize = 14,
+            FontWeight = FontWeights.Bold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = macros.Count == 1 ? first.SectDisplay : "批量应用",
+            Foreground = text,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "拖动中",
+            Foreground = muted,
+            FontSize = 11,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+        _macroDragPopup = new Popup
+        {
+            AllowsTransparency = true,
+            Placement = PlacementMode.AbsolutePoint,
+            IsHitTestVisible = false,
+            PopupAnimation = PopupAnimation.Fade,
+            Child = new Border
+            {
+                Width = 190,
+                MinHeight = 76,
+                Padding = new Thickness(13, 10, 13, 10),
+                CornerRadius = new CornerRadius(8),
+                Background = background,
+                BorderBrush = accent,
+                BorderThickness = new Thickness(1.5),
+                Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 20, ShadowDepth = 5, Opacity = 0.42 },
+                Child = panel
+            }
+        };
+        UpdateMacroDragPreviewPosition();
+        _macroDragPopup.IsOpen = true;
+    }
+
+    private void UpdateMacroDragPreviewPosition()
+    {
+        if (_macroDragPopup is null || !GetCursorPos(out var cursor)) return;
+        var point = new Point(cursor.X, cursor.Y);
+        if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
+            point = source.CompositionTarget.TransformFromDevice.Transform(point);
+        }
+        _macroDragPopup.HorizontalOffset = point.X + 14;
+        _macroDragPopup.VerticalOffset = point.Y + 14;
+    }
+
+    private void StopMacroDragPreview()
+    {
+        if (_macroDragPopup is null) return;
+        _macroDragPopup.IsOpen = false;
+        _macroDragPopup.Child = null;
+        _macroDragPopup = null;
+    }
+
+    private static void AnimateMacroDragSource(FrameworkElement element, bool active)
+    {
+        if (element.RenderTransform is not ScaleTransform)
+        {
+            element.RenderTransformOrigin = new Point(0.5, 0.5);
+            element.RenderTransform = new ScaleTransform(1, 1);
+        }
+        var scale = (ScaleTransform)element.RenderTransform;
+        var duration = TimeSpan.FromMilliseconds(120);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(active ? 0.94 : 1, duration));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(active ? 0.94 : 1, duration));
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(active ? 0.62 : 1, duration));
+    }
+
+    private void SetMacroDropTarget(FrameworkElement target)
+    {
+        if (ReferenceEquals(target, _macroDropTarget) || ReferenceEquals(target, _macroDragSource)) return;
+        ResetMacroDropTarget();
+        _macroDropTarget = target;
+        AnimateMacroElement(target, 1.035);
+    }
+
+    private void ResetMacroDropTarget()
+    {
+        if (_macroDropTarget is null) return;
+        AnimateMacroElement(_macroDropTarget, 1);
+        _macroDropTarget = null;
+    }
+
+    private static void AnimateMacroElement(FrameworkElement element, double target)
+    {
+        if (element.RenderTransform is not ScaleTransform)
+        {
+            element.RenderTransformOrigin = new Point(0.5, 0.5);
+            element.RenderTransform = new ScaleTransform(1, 1);
+        }
+        var scale = (ScaleTransform)element.RenderTransform;
+        var duration = TimeSpan.FromMilliseconds(120);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(target, duration));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(target, duration));
+    }
+
+    private static Brush? TryBrush(string value)
+    {
+        try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(value)); }
+        catch { return null; }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out NativePoint point);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
     }
 }

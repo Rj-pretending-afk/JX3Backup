@@ -13,6 +13,7 @@
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign2.Defaults.xaml" />
                 <!-- 主壳设计令牌（门派色 wash 表面 + 中性/语义色 + 圆角/字体）；门派色由 AccentTheme.Apply 运行时重算。 -->
                 <ResourceDictionary Source="Theme/DesignTokens.xaml" />
+                <ResourceDictionary Source="Theme/LedgerDesignStyles.xaml" />
                 <!-- 账号归属/设置视图共用的【带 key】样式(Card/PrimaryButton…)；只在引用处生效、不会全局覆盖。
                      隐式控件样式(ComboBox/Button 等)不放这里，改在那两个视图里内联，否则会套坏标题栏下拉框等。 -->
                 <ResourceDictionary Source="Theme/ModuleStyles.xaml" />

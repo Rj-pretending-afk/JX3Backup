@@ -13,4 +13,6 @@ public sealed class AppSettings
     public string? ScreenshotDirectory { get; set; }
     public bool IncludeScreenshotsInBackups { get; set; }
     public int ScreenshotBackupCount { get; set; } = 20;
+    public bool LedgerAutomaticScanEnabled { get; set; } = true;
+    public int LedgerAutomaticScanIntervalSeconds { get; set; } = 30;
 }

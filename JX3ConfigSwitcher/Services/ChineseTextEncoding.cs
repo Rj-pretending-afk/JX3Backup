@@ -6,6 +6,8 @@ internal static class ChineseTextEncoding
 {
     private static readonly Encoding GbEncoding = CreateEncoding();
 
+    public static Encoding Gbk => GbEncoding;
+
     public static string Decode(byte[] bytes) => GbEncoding.GetString(bytes);
 
     public static byte[] Encode(string text) => GbEncoding.GetBytes(text);

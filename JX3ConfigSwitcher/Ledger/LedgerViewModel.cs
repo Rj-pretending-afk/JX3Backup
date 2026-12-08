@@ -5,10 +5,12 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Forms;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JX3ConfigSwitcher.Profiles;
@@ -57,25 +59,40 @@ public sealed partial class LedgerRoleViewModel : ObservableObject
 
 public sealed partial class PendingLedgerRecordViewModel : ObservableObject
 {
-    public PendingLedgerRecordViewModel(MingYiGkpLedgerRecord record)
+    public PendingLedgerRecordViewModel(MingYiGkpLedgerRecord record, string? sect = null)
     {
         Record = record;
         SourceId = record.SourceId;
         Account = record.Account;
         RaidName = record.RaidName;
         RecordTime = record.RecordTime;
-        IncomeGold = record.IncomeGold;
-        ExpenseGold = record.ExpenseGold;
+        IncomeGold = decimal.Truncate(record.IncomeGold);
+        ExpenseGold = decimal.Truncate(record.ExpenseGold);
         ParticipantCount = record.ParticipantCount;
         DropCount = record.DropCount;
         DropDetails = FormatDropDetails(record.OwnDrops);
         CharacterName = string.IsNullOrWhiteSpace(record.CharacterName) ? "未匹配" : record.CharacterName;
         Server = record.Server;
+        Sect = string.IsNullOrWhiteSpace(sect) ? "未知门派" : sect;
+        SectBrush = MenpaiPalette.Resolve(Sect)?.Brush ?? Brushes.Gray;
+        NameBrush = LedgerViewModel.NameBrushForSect(sect);
         BossSummary = record.BossNames.Count == 0 ? "-" : string.Join("、", record.BossNames);
         Summary = record.Summary;
-        IncomeSource = record.IncomeSource;
+        IncomeSource = record.IncomeSource switch
+        {
+            "工资" => "副本收入",
+            "其他" => "其他收入",
+            _ => record.IncomeSource
+        };
         ScanSource = record.ScanSource;
-        SpecialDrop = string.Empty;
+        EvidenceText = record.Evidence is null || record.Evidence.Count == 0
+            ? "没有附加原始证据。"
+            : string.Join('\n', record.Evidence.Select(item =>
+                $"{item.Time:MM-dd HH:mm:ss} [{item.MessageType}] {item.Talker} {item.Text}".Trim()));
+        ConfidenceLabel = ScanSource.Contains("JCL", StringComparison.OrdinalIgnoreCase)
+            ? record.BossNames.Count > 0 ? "JCL 已确认 Boss" : "JCL 未确认 Boss"
+            : "仅聊天账目";
+        SpecialDrop = SuggestSpecialDrop(record.OwnDrops);
     }
 
     public MingYiGkpLedgerRecord Record { get; }
@@ -85,13 +102,24 @@ public sealed partial class PendingLedgerRecordViewModel : ObservableObject
     public int ParticipantCount { get; }
     public string CharacterName { get; }
     public string Server { get; }
+    public string Sect { get; }
+    public Brush SectBrush { get; }
+    public Brush NameBrush { get; }
     public string BossSummary { get; }
     public string Summary { get; }
     public string IncomeSource { get; }
     public string ScanSource { get; }
+    public int? MapId => Record.MapId;
+    public string EvidenceText { get; }
+    public string ConfidenceLabel { get; }
+    public bool HasCombatEvidence => ScanSource.Contains("JCL", StringComparison.OrdinalIgnoreCase);
 
     public string DropDetails { get; }
+    public IReadOnlyList<MingYiOwnDrop> OwnDrops => Record.OwnDrops;
     public string OwnDropSummary => string.IsNullOrWhiteSpace(DropDetails) ? "-" : DropDetails.Replace("\n", "、", StringComparison.Ordinal);
+    public int PurchaseCount => OwnDrops.Count;
+    public string PurchaseCountText => PurchaseCount == 0 ? "无" : PurchaseCount.ToString();
+    public string PurchaseTooltip => PurchaseCount == 0 ? "没有购买或物品获得记录" : DropDetails;
 
     [ObservableProperty]
     private string raidName;
@@ -111,16 +139,29 @@ public sealed partial class PendingLedgerRecordViewModel : ObservableObject
     [ObservableProperty]
     private bool isSelected;
 
-    public static string FormatDropDetails(IReadOnlyList<MingYiOwnDrop> drops) => string.Join('\n', drops.Select(drop =>
-        drop.Gold > 0 ? $"{drop.ItemName}（-{drop.Gold:0.##} 金）" : drop.ItemName));
+    [ObservableProperty]
+    private bool isEditing;
 
-    public PendingLedgerRecordViewModel Clone() => new(Record)
+    public static string FormatDropDetails(IReadOnlyList<MingYiOwnDrop> drops) => string.Join('\n', drops.Select(drop =>
+        drop.Gold > 0 ? $"{drop.ItemName}（-{decimal.Truncate(drop.Gold):0} 金）" : drop.ItemName));
+
+    private static string SuggestSpecialDrop(IReadOnlyList<MingYiOwnDrop> drops)
+    {
+        var keywords = new[] { "玄晶", "马具", "宠物", "挂件", "坐骑", "外观", "称号", "秘籍" };
+        return string.Join("、", drops.Select(drop => keywords.FirstOrDefault(keyword =>
+                drop.ItemName.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
+            .Where(value => value is not null).Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    public PendingLedgerRecordViewModel Clone() => new(Record, Sect)
     {
         RaidName = RaidName,
         IncomeGold = IncomeGold,
         ExpenseGold = ExpenseGold,
+        DropCount = DropCount,
         SpecialDrop = SpecialDrop,
-        IsSelected = IsSelected
+        IsSelected = IsSelected,
+        IsEditing = IsEditing
     };
 }
 
@@ -178,9 +219,38 @@ public sealed partial class LedgerSessionViewModel : ObservableObject
         Note = entries.Any(entry => entry.Note.Contains("聊天结算扫描：", StringComparison.Ordinal))
             ? "自动扫描"
             : string.Join("；", entries.Select(entry => entry.Note).Where(value => !string.IsNullOrWhiteSpace(value)).Distinct());
-        IncomeSource = entries.Select(entry => entry.IncomeSource).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? "-";
+        IncomeSource = NormalizeIncomeSource(entries.Select(entry => entry.IncomeSource).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)));
         ScanSource = entries.Select(entry => entry.ScanSource).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? "-";
         EntryIds = entries.Select(entry => entry.Id).Where(id => id > 0).ToList();
+        SourceId = entries.Select(entry => ExtractSourceId(entry.Note)).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? string.Empty;
+    }
+
+    public LedgerSessionViewModel(StructuredLedgerSession session)
+    {
+        Date = session.OccurredAt;
+        CharacterName = session.CharacterName;
+        RaidName = session.RaidName;
+        Income = session.Income;
+        Expense = session.Expense;
+        DropDetails = string.Join("、", session.Drops
+            .Where(item => item.Category == LedgerDropCategory.OwnEquipment)
+            .Select(item => item.Name));
+        SpecialDrop = string.Join("、", session.Drops
+            .Where(item => item.Category == LedgerDropCategory.Special)
+            .Select(item => item.Name));
+        Note = session.Note;
+        var hasDungeonIncome = session.Transactions.Any(item =>
+            item.Direction == LedgerFlowDirection.Income && item.Category == LedgerTransactionCategory.Wage);
+        var hasOtherIncome = session.Transactions.Any(item =>
+            item.Direction == LedgerFlowDirection.Income && item.Category == LedgerTransactionCategory.OtherIncome);
+        IncomeSource = hasDungeonIncome && hasOtherIncome ? "副本收入、其他收入"
+            : hasDungeonIncome ? "副本收入"
+            : hasOtherIncome ? "其他收入"
+            : "-";
+        ScanSource = session.IsManual ? "手动" : "聊天";
+        EntryIds = [];
+        StructuredId = session.Id;
+        SourceId = session.SourceId;
     }
 
     public DateTime Date { get; }
@@ -189,20 +259,47 @@ public sealed partial class LedgerSessionViewModel : ObservableObject
     public decimal Income { get; }
     public decimal Expense { get; }
     public decimal Net => Income - Expense;
-    public string IncomeText => $"+{Income:0.##} 金";
-    public string ExpenseText => $"-{Expense:0.##} 金";
-    public string NetText => $"{(Net >= 0 ? "+" : "-")}{Math.Abs(Net):0.##} 金";
+    public string IncomeText => $"+{decimal.Truncate(Income):0} 金";
+    public string ExpenseText => $"-{decimal.Truncate(Expense):0} 金";
+    public string NetText => $"{(Net >= 0 ? "+" : "-")}{decimal.Truncate(Math.Abs(Net)):0} 金";
     public Brush NetBrush => Net >= 0 ? Brushes.IndianRed : Brushes.MediumSeaGreen;
     public string DropDetails { get; }
-    public string DropDetailsText => string.IsNullOrWhiteSpace(DropDetails) ? "没有识别到属于自己的装备" : DropDetails;
+    public string DropDetailsText => string.IsNullOrWhiteSpace(DropDetails) ? "没有识别到物品获得" : DropDetails;
     public string SpecialDrop { get; }
     public string Note { get; }
     public string IncomeSource { get; }
     public string ScanSource { get; }
     public IReadOnlyList<long> EntryIds { get; }
+    public long StructuredId { get; }
+    public string SourceId { get; }
+
+    // 角色名染色（按门派）。由构建方按角色名从名册解析后赋值；默认不染色。
+    public Brush CharacterSectBrush { get; set; } = LedgerViewModel.NameBrushForSect(null);
 
     [ObservableProperty]
     private bool isSelected;
+
+    // 概览卡片双击展开明细（物品获得/特殊掉落/备注）用。
+    [ObservableProperty]
+    private bool isExpanded;
+
+    private static string ExtractSourceId(string note)
+    {
+        const string marker = "聊天结算扫描：";
+        var start = note.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0) return string.Empty;
+        var value = note[(start + marker.Length)..];
+        var end = value.IndexOfAny(['；', ';', '\r', '\n']);
+        return (end < 0 ? value : value[..end]).Trim();
+    }
+
+    private static string NormalizeIncomeSource(string? value) => value switch
+    {
+        "工资" => "副本收入",
+        "其他" => "其他收入",
+        null or "" => "-",
+        _ => value
+    };
 }
 
 public sealed class LedgerDayViewModel
@@ -218,7 +315,62 @@ public sealed class LedgerDayViewModel
     public decimal Income => Sessions.Sum(session => session.Income);
     public decimal Expense => Sessions.Sum(session => session.Expense);
     public decimal Net => Income - Expense;
-    public string Summary => $"{Sessions.Count} 场    +{Income:0.##}    -{Expense:0.##}    结算 {(Net >= 0 ? "+" : "-")}{Math.Abs(Net):0.##} 金";
+    public string Summary => $"{Sessions.Count} 场    +{decimal.Truncate(Income):0}    -{decimal.Truncate(Expense):0}    结算 {(Net >= 0 ? "+" : "-")}{decimal.Truncate(Math.Abs(Net)):0} 金";
+}
+
+public sealed partial class LedgerTeamTagViewModel : ObservableObject
+{
+    private readonly LedgerTeamTag _tag;
+
+    public LedgerTeamTagViewModel(LedgerTeamTag tag)
+    {
+        _tag = tag;
+        Name = tag.Name;
+        Leader = tag.Leader;
+        Note = tag.Note;
+    }
+
+    public long Id => _tag.Id;
+    [ObservableProperty] private string name;
+    [ObservableProperty] private string leader;
+    [ObservableProperty] private string note;
+    [ObservableProperty] private bool isSelected;
+
+    public LedgerTeamTag ToRecord() => _tag with
+    {
+        Name = Name?.Trim() ?? string.Empty,
+        Leader = Leader?.Trim() ?? string.Empty,
+        Note = Note?.Trim() ?? string.Empty
+    };
+}
+
+public sealed class MingYiDataSourceStatusViewModel
+{
+    public MingYiDataSourceStatusViewModel(MingYiDataSourceStatus status)
+    {
+        Account = status.Account;
+        ChatStatus = status.HasChat
+            ? $"聊天 {status.ChatDatabaseCount} 个 · {FormatTime(status.LatestChatWrite)}"
+            : "没有聊天数据库";
+        CombatStatus = status.HasCombatLog
+            ? $"JCL {status.CombatLogCount} 个 · {FormatTime(status.LatestCombatLogWrite)}"
+            : status.CombatLogEnabled == true ? "JCL 已开启，等待产生文件" : "没有 JCL";
+        SettingStatus = status.CombatLogEnabled switch
+        {
+            true => "副本战斗记录：已开启",
+            false => "副本战斗记录：未开启",
+            _ => "副本战斗记录：未能读取设置"
+        };
+        Summary = status.Summary;
+    }
+
+    public string Account { get; }
+    public string ChatStatus { get; }
+    public string CombatStatus { get; }
+    public string SettingStatus { get; }
+    public string Summary { get; }
+
+    private static string FormatTime(DateTime? value) => value is null ? "-" : value.Value.ToString("MM-dd HH:mm");
 }
 
 public sealed partial class LedgerViewModel : ObservableObject
@@ -226,18 +378,30 @@ public sealed partial class LedgerViewModel : ObservableObject
     private const bool IncludeGkpHints = true;
     private const string AllFilter = "全部";
     public string AutoLedgerModeLabel => "聊天自动记账";
-    public string AutoLedgerModeDescription => "底薪按结算摘要记录；普通金钱变化按日汇总为其他收入。GKP 文件只补充副本名称。";
+    public string AutoLedgerModeDescription => "副本收入按聊天结算价记录；普通金钱变化按日汇总为其他收入。GKP 文件只补充副本名称。";
 
     private readonly ShellProfileStore _profileStore;
     private readonly LedgerRepository _ledgerRepository;
+    private readonly BossCdPreferenceStore _bossCdPreferenceStore;
+    private readonly StructuredLedgerRepository _structuredLedgerRepository;
+    private bool _settingDetailedSelection;
+    private readonly LedgerAnalyticsService _analyticsService = new();
     private readonly GameScanner _scanner = new();
     private readonly BackupMainViewModel? _backupViewModel;
     private readonly MingYiDungeonCdReader _dungeonReader = new();
     private readonly MingYiGkpLedgerReader _gkpLedgerReader = new();
+    private readonly MingYiRaidScanService _raidScanService = new();
+    private readonly MingYiDataSourceDiagnosticService _dataSourceDiagnosticService = new();
+    private readonly GameProcessGuard _gameProcessGuard = new();
+    private readonly DispatcherTimer _automaticScanTimer;
+    private bool _automaticScanBusy;
     private readonly DungeonMapNameStore _mapNameStore = new();
     private DungeonCatalog _dungeonCatalog = DungeonCatalog.Load();
     private IReadOnlyList<DungeonCdRow> _lastDungeonRows = Array.Empty<DungeonCdRow>();
     private bool _allowAutomaticScan;
+    private readonly System.Threading.SemaphoreSlim _scanGate = new(1, 1);
+    private int _profileScanRevision;
+    private bool _allowPreferenceSave;
     private readonly List<LedgerHistoryStep> _undoLedgerSteps = new();
     private readonly List<LedgerHistoryStep> _redoLedgerSteps = new();
 
@@ -260,11 +424,44 @@ public sealed partial class LedgerViewModel : ObservableObject
         return menpai is null ? NeutralSectBrush : CreateFrozenBrush(Theme.AccentTheme.ResolveUiAccent(menpai.Name));
     }
 
-    public LedgerViewModel(ShellProfileStore profileStore, LedgerRepository ledgerRepository, BackupMainViewModel? backupViewModel = null)
+    // 角色名不染色时用的正常文字色。
+    private static readonly Brush UncoloredNameBrush = CreateFrozenBrush(
+        (Color)ColorConverter.ConvertFromString("#ECECEC"));
+
+    /// <summary>角色名染色：认得出门派 -> 门派 UI 强调色；认不出门派 -> 正常白字（不染色）。
+    /// 全站角色名统一走这个（用户要求：跟门派染色，未知门派不染色）。</summary>
+    public static Brush NameBrushForSect(string? sect)
     {
+        var menpai = MenpaiPalette.Resolve(sect);
+        return menpai is null ? UncoloredNameBrush : CreateFrozenBrush(Theme.AccentTheme.ResolveUiAccent(menpai.Name));
+    }
+
+    /// <summary>从名册建「角色名 -> 门派」映射，给账目按角色名染色用（账目本身不带门派）。</summary>
+    private Dictionary<string, string> BuildSectByCharacterName()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var role in Roles)
+        {
+            if (string.IsNullOrWhiteSpace(role.CharacterName)) continue;
+            // 同名取第一个；门派染色只是提示，不用纠结跨账号同名的极少数情况。
+            map.TryAdd(role.CharacterName, role.Sect);
+        }
+        return map;
+    }
+
+    public LedgerViewModel(ShellProfileStore profileStore, LedgerRepository ledgerRepository,
+        BackupMainViewModel? backupViewModel = null, BossCdPreferenceStore? bossCdPreferenceStore = null,
+        StructuredLedgerRepository? structuredLedgerRepository = null)
+    {
+        _structuredLedgerRepository = structuredLedgerRepository ?? new StructuredLedgerRepository();
         _profileStore = profileStore;
         _ledgerRepository = ledgerRepository;
+        _bossCdPreferenceStore = bossCdPreferenceStore ?? new BossCdPreferenceStore();
         _ledgerRepository.RepairMissingProfileAssignments();
+        _structuredLedgerRepository.MigrateLegacyEntries();
+        _structuredLedgerRepository.MigrateChatMoneyUnits();
+        // 修复扫描场次 + 按副本目录重新归类：数据、目录、程序版本都没变时直接跳过。
+        _structuredLedgerRepository.RunStartupMaintenance(_dungeonCatalog);
         _backupViewModel = backupViewModel;
         SelectedRaidName = RaidNames.FirstOrDefault() ?? string.Empty;
         SelectedBossName = RaidBossCatalog.FirstBossFor(SelectedRaidName);
@@ -278,6 +475,17 @@ public sealed partial class LedgerViewModel : ObservableObject
         RefreshProfiles();
         RefreshEntries();
         _allowAutomaticScan = true;
+        _automaticScanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _automaticScanTimer.Tick += async (_, _) => await RunAutomaticScanAsync();
+        if (_backupViewModel is not null)
+        {
+            var preferences = _backupViewModel.GetLedgerScanPreferences();
+            AutomaticScanEnabled = preferences.Enabled;
+            AutomaticScanIntervalSeconds = preferences.IntervalSeconds;
+        }
+        _allowPreferenceSave = true;
+        SaveAutomaticScanPreferences();
+        _automaticScanTimer.Start();
     }
 
     public ObservableCollection<ShellProfileRecord> Profiles { get; } = new();
@@ -288,21 +496,60 @@ public sealed partial class LedgerViewModel : ObservableObject
     public ObservableCollection<BossDotViewModel> BossDots { get; } = new();
     public ObservableCollection<UnnamedDungeonMapViewModel> UnnamedDungeonMaps { get; } = new();
     public ObservableCollection<PendingLedgerRecordViewModel> PendingLedgerRecords { get; } = new();
+    public ObservableCollection<PendingLedgerRecordViewModel> RejectedLedgerRecords { get; } = new();
+    public ObservableCollection<StructuredLedgerSessionViewModel> DetailedSessions { get; } = new();
+    public ObservableCollection<LedgerTeamTagViewModel> TeamTags { get; } = new();
+    public ObservableCollection<MingYiDataSourceStatusViewModel> DataSourceStatuses { get; } = new();
+    public int DetailedSessionCount => DetailedSessions.Count;
+    public string CurrentDailyDungeon => DailyDungeonCalendar.Default.ForTime(DateTimeOffset.Now) ?? "日历快照未覆盖今天";
+    public int SelectedDetailedSessionCount => DetailedSessions.Count(item => item.IsSelected);
+    public bool? AllDetailedSessionsSelected
+    {
+        get => SelectedDetailedSessionCount == 0 ? false
+            : SelectedDetailedSessionCount == DetailedSessions.Count ? true : null;
+        set
+        {
+            if (value is not null) SetDetailedSelection(value.Value);
+        }
+    }
+    public decimal DetailedIncome => DetailedSessions.Sum(item => item.Income);
+    public decimal DetailedExpense => DetailedSessions.Sum(item => item.Expense);
+    public decimal DetailedNet => DetailedIncome - DetailedExpense;
     public ICollectionView PendingLedgerView { get; }
     public ObservableCollection<string> PendingCharacterFilters { get; } = new([AllFilter]);
     public ObservableCollection<string> PendingRaidFilters { get; } = new([AllFilter]);
     public ObservableCollection<string> PendingIncomeSourceFilters { get; } = new([AllFilter]);
     public ObservableCollection<string> PendingScanSourceFilters { get; } = new([AllFilter]);
     public IReadOnlyList<string> PendingTransactionFilters { get; } = [AllFilter, "仅收入", "仅支出", "同时有收支"];
-    public IReadOnlyList<string> PendingDropFilters { get; } = [AllFilter, "有本人装备", "有特殊掉落", "无掉落"];
+    public IReadOnlyList<string> PendingDropFilters { get; } = [AllFilter, "有物品获得", "有特殊掉落", "无掉落"];
 
     /// <summary>Boss CD 矩阵：横轴=角色(列)，竖轴=副本档(行)，一次看多个角色是否搞定。</summary>
     public ObservableCollection<ProfileCdCharColumnViewModel> ProfileCdCharColumns { get; } = new();
     public ObservableCollection<ProfileCdRaidRowViewModel> ProfileCdRaidRows { get; } = new();
+    public ObservableCollection<string> WeeklyCdRaidHeaders { get; } = new();
+    public ObservableCollection<WeeklyCdRoleRowViewModel> WeeklyCdRoleRows { get; } = new();
+    // 转置版（角色列 / 副本行，跟 Boss 详情同向）。
+    public ObservableCollection<ProfileCdCharColumnViewModel> WeeklyCdCharColumns { get; } = new();
+    public ObservableCollection<WeeklyCdRaidStatusRowViewModel> WeeklyCdRaidRows { get; } = new();
+
+    [ObservableProperty]
+    private bool isBossDetailView;
+
+    [ObservableProperty]
+    private bool isCdEditMode;
+
+    [RelayCommand]
+    private void ShowWeeklyCd() => IsBossDetailView = false;
+
+    [RelayCommand]
+    private void ShowBossDetail() => IsBossDetailView = true;
+
+    [RelayCommand]
+    private void ToggleCdEditMode() => IsCdEditMode = !IsCdEditMode;
 
     /// <summary>
-    /// Boss CD 总览的视角。默认=<see cref="ProfileCdScope.Default"/>：每个副本只显示 10 人（只有 10 人掉
-    /// 当前版本有用的东西）+ 阆风悬城全难度 + 会战弓月城 25 人英雄。全部=所有团队副本；只看打过的=只列进过的。
+    /// Boss CD 总览的视角。默认清单由 DungeonCatalog 提供，用户自定义设置优先。
+    /// 全部=所有团队副本；只看打过的=只列进过的。
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProfileCdScopeLabel))]
@@ -310,7 +557,7 @@ public sealed partial class LedgerViewModel : ObservableObject
 
     public string ProfileCdScopeLabel => ProfileCdScope switch
     {
-        ProfileCdScope.Default => "视角：默认（当前版本）",
+        ProfileCdScope.Default => "视角：打过的＋本赛季",
         ProfileCdScope.All => "视角：全部副本",
         _ => "视角：只看打过的"
     };
@@ -319,7 +566,7 @@ public sealed partial class LedgerViewModel : ObservableObject
 
     public IReadOnlyList<string> RaidNames => RaidBossCatalog.QuickEntryRaids;
     public IReadOnlyList<string> RareDropOptions { get; } = ["", "玄晶", "马具", "宠物", "挂件", "坐骑", "外观", "称号", "秘籍", "其他"];
-    public IReadOnlyList<string> IncomeSourceOptions { get; } = ["工资", "其他"];
+    public IReadOnlyList<string> IncomeSourceOptions { get; } = ["副本收入", "其他收入"];
 
     [ObservableProperty]
     private ShellProfileRecord? selectedProfile;
@@ -338,6 +585,36 @@ public sealed partial class LedgerViewModel : ObservableObject
 
     [ObservableProperty]
     private string statusMessage = "账本准备就绪。";
+
+    [ObservableProperty]
+    private string dataSourceSummary = "尚未检查自动扫描数据源。";
+
+    [ObservableProperty]
+    private bool automaticScanEnabled = true;
+
+    [ObservableProperty]
+    private int automaticScanIntervalSeconds = 30;
+
+    [ObservableProperty]
+    private string automaticScanStatus = "等待游戏运行。";
+
+    partial void OnAutomaticScanIntervalSecondsChanged(int value)
+    {
+        var seconds = Math.Clamp(value, 15, 300);
+        if (seconds != value) AutomaticScanIntervalSeconds = seconds;
+        _automaticScanTimer.Interval = TimeSpan.FromSeconds(seconds);
+        SaveAutomaticScanPreferences();
+    }
+
+    partial void OnAutomaticScanEnabledChanged(bool value) => SaveAutomaticScanPreferences();
+
+    private void SaveAutomaticScanPreferences()
+    {
+        if (_allowPreferenceSave)
+        {
+            _backupViewModel?.SaveLedgerScanPreferences(AutomaticScanEnabled, AutomaticScanIntervalSeconds);
+        }
+    }
 
     [ObservableProperty]
     private int selectedLedgerTabIndex;
@@ -364,7 +641,16 @@ public sealed partial class LedgerViewModel : ObservableObject
     private string selectedRareDrop = string.Empty;
 
     [ObservableProperty]
-    private string selectedManualIncomeSource = "其他";
+    private string selectedManualIncomeSource = "其他收入";
+
+    [ObservableProperty]
+    private string newTeamTagName = string.Empty;
+
+    [ObservableProperty]
+    private string newTeamTagLeader = string.Empty;
+
+    [ObservableProperty]
+    private string newTeamTagNote = string.Empty;
 
     [ObservableProperty]
     private DateTime? pendingStartDate;
@@ -414,6 +700,29 @@ public sealed partial class LedgerViewModel : ObservableObject
     public Brush OverviewNetBrush => Overview.Net >= 0 ? Brushes.IndianRed : Brushes.MediumSeaGreen;
 
     [ObservableProperty]
+    private LedgerOverviewReport analyticsOverview = EmptyOverviewReport();
+
+    [ObservableProperty]
+    private MonthlyLedgerReport monthlyReport = EmptyMonthlyReport();
+
+    [ObservableProperty]
+    private DateTime selectedReportMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+    public string SelectedReportMonthText => $"{SelectedReportMonth:yyyy 年 M 月}";
+
+    [RelayCommand]
+    private void PreviousReportMonth() => SelectedReportMonth = SelectedReportMonth.AddMonths(-1);
+
+    [RelayCommand]
+    private void NextReportMonth() => SelectedReportMonth = SelectedReportMonth.AddMonths(1);
+
+    partial void OnSelectedReportMonthChanged(DateTime value)
+    {
+        OnPropertyChanged(nameof(SelectedReportMonthText));
+        RefreshAnalytics();
+    }
+
+    [ObservableProperty]
     private DateTime overviewStartDate = StartOfWeek(DateTime.Today);
 
     [ObservableProperty]
@@ -436,14 +745,16 @@ public sealed partial class LedgerViewModel : ObservableObject
 
     partial void OnSelectedProfileChanged(ShellProfileRecord? value)
     {
+        _profileScanRevision++;
         ResetLedgerHistory();
-        PendingLedgerRecords.Clear();
+        ClearPendingRecords();
+        RejectedLedgerRecords.Clear();
         RefreshRoles();
+        LoadPendingCandidates();
         RefreshEntries();
         if (_allowAutomaticScan && _backupViewModel?.HasValidGamePath == true)
         {
-            ImportBackupScan(silent: true);
-            ScanGkpLedgerCore(silent: true);
+            _ = ScanGkpLedgerCoreAsync(silent: true);
         }
     }
 
@@ -499,7 +810,7 @@ public sealed partial class LedgerViewModel : ObservableObject
             }
             && SelectedPendingDrop switch
             {
-                "有本人装备" => !string.IsNullOrWhiteSpace(item.DropDetails),
+                "有物品获得" => !string.IsNullOrWhiteSpace(item.DropDetails),
                 "有特殊掉落" => !string.IsNullOrWhiteSpace(item.SpecialDrop),
                 "无掉落" => string.IsNullOrWhiteSpace(item.DropDetails) && string.IsNullOrWhiteSpace(item.SpecialDrop),
                 _ => true
@@ -682,7 +993,9 @@ public sealed partial class LedgerViewModel : ObservableObject
 
         var entryType = GoldAmount > 0 ? LedgerEntryType.Income : LedgerEntryType.Expense;
 
-        ExecuteLedgerAction("手动记账", () => _ledgerRepository.AddEntry(new LedgerEntryRecord(
+        ExecuteLedgerAction("手动记账", () =>
+        {
+            _ledgerRepository.AddEntry(new LedgerEntryRecord(
                 0,
                 EntryDate,
                 "团队副本",
@@ -699,72 +1012,180 @@ public sealed partial class LedgerViewModel : ObservableObject
                 SelectedRareDrop ?? string.Empty,
                 Note ?? string.Empty,
                 entryType == LedgerEntryType.Income ? SelectedManualIncomeSource : string.Empty,
-                "手动")));
+                "手动"));
+
+            var direction = entryType == LedgerEntryType.Income ? LedgerFlowDirection.Income : LedgerFlowDirection.Expense;
+            var category = entryType == LedgerEntryType.Income
+                ? (SelectedManualIncomeSource == "副本收入" ? LedgerTransactionCategory.Wage : LedgerTransactionCategory.OtherIncome)
+                : LedgerTransactionCategory.OtherExpense;
+            var drops = (ManualDropDetails ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(value => new StructuredLedgerDrop(0, LedgerDropCategory.OwnEquipment, value, 0, string.Empty, LedgerValueOrigin.User))
+                .ToList();
+            if (!string.IsNullOrWhiteSpace(SelectedRareDrop))
+                drops.Add(new StructuredLedgerDrop(0, LedgerDropCategory.Special, SelectedRareDrop.Trim(), 0, string.Empty, LedgerValueOrigin.User));
+            _structuredLedgerRepository.SaveSession(new StructuredLedgerSession(
+                0, SelectedProfile!.Id, EntryDate, SelectedRole.CharacterKey, SelectedRole.CharacterName, SelectedRole.Server,
+                SelectedRaidName, string.Empty, string.Empty, string.Empty, Note ?? string.Empty, string.Empty, true,
+                default, default,
+                [new StructuredLedgerTransaction(0, direction, category, Math.Abs(GoldAmount), string.Empty, string.Empty, LedgerValueOrigin.User)],
+                drops, []));
+        });
         GoldAmount = 0;
         ManualDropCount = 0;
         ManualDropDetails = string.Empty;
         Note = string.Empty;
         RefreshEntries();
-        SelectedLedgerTabIndex = 3;
-        StatusMessage = $"已写入当前 Profile「{SelectedProfile?.Name}」的概览。";
+        SelectedLedgerTabIndex = 2;
+        StatusMessage = $"已写入当前 Profile「{SelectedProfile?.Name}」的正式账本。";
     }
 
     [RelayCommand]
-    private void ScanGkpLedger() => ScanGkpLedgerCore(silent: false);
+    private Task ScanGkpLedger() => ScanGkpLedgerCoreAsync(silent: false);
 
-    private void ScanGkpLedgerCore(bool silent)
+    private async Task ScanGkpLedgerCoreAsync(bool silent)
     {
-        var roots = _scanner.FindGameRoots(GamePath);
-        if (roots.Count == 0)
+        var revision = _profileScanRevision;
+        var profileId = SelectedProfile?.Id;
+        // 先让构造/显示窗口完成；日志遍历与解析在后台进行。
+        await Task.Yield();
+        await _scanGate.WaitAsync();
+        try
         {
-            if (!silent)
+            if (revision != _profileScanRevision || profileId != SelectedProfile?.Id) return;
+            if (silent) ImportBackupScan(silent: true);
+            var roots = _scanner.FindGameRoots(GamePath);
+            if (roots.Count == 0)
             {
-                StatusMessage = "还没有找到游戏路径，请先扫描或选择一次游戏目录。";
+                if (!silent)
+                {
+                    StatusMessage = "还没有找到游戏路径，请先扫描或选择一次游戏目录。";
+                }
+                return;
             }
-            return;
-        }
 
-        var profileRoles = Roles
-            .Where(role => role.AssignedProfileId == SelectedProfile?.Id && !role.IsArchived)
-            .ToList();
-        if (SelectedProfile is null || profileRoles.Count == 0)
+            var profileRoles = Roles
+                .Where(role => role.AssignedProfileId == SelectedProfile?.Id && !role.IsArchived)
+                .ToList();
+            if (SelectedProfile is null || profileRoles.Count == 0)
+            {
+                if (!silent)
+                {
+                    StatusMessage = "当前 Profile 没有可用于自动记账的未归档角色。";
+                }
+                return;
+            }
+
+            var accountCharacters = profileRoles
+                .GroupBy(role => role.Account, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => MingYiGkpLedgerReader.NormalizeAccount(group.Key),
+                    group => (IReadOnlyCollection<string>)group.Select(role => role.CharacterName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                    StringComparer.OrdinalIgnoreCase);
+
+            AutomaticScanStatus = "正在后台扫描聊天与 JCL，界面可以继续使用…";
+            var scan = await Task.Run(() => (
+                Statuses: ReadDataSourceStatuses(roots, accountCharacters.Keys.ToList()),
+                Records: ReadScannedRecords(roots, accountCharacters)));
+            while (IsLedgerEditorOpen() && revision == _profileScanRevision)
+                await Task.Delay(150);
+            if (revision != _profileScanRevision || profileId != SelectedProfile?.Id) return;
+            ApplyDataSourceStatuses(scan.Statuses);
+            if (silent) ApplyScannedRecords(scan.Records, silent: true);
+            else ExecuteLedgerAction("重新扫描聊天记录", () => ApplyScannedRecords(scan.Records, silent: false));
+            AutomaticScanStatus = $"上次扫描 {DateTime.Now:HH:mm:ss} · 候选 {PendingLedgerRecords.Count} 条";
+        }
+        catch (Exception ex)
         {
-            if (!silent)
+            if (revision == _profileScanRevision)
             {
-                StatusMessage = "当前 Profile 没有可用于自动记账的未归档角色。";
+                AutomaticScanStatus = $"扫描失败：{ex.Message}";
+                StatusMessage = "扫描失败，已保留原有账目；可以稍后重新扫描。";
             }
-            return;
         }
+        finally
+        {
+            _scanGate.Release();
+        }
+    }
 
-        var accountCharacters = profileRoles
-            .GroupBy(role => role.Account, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(
-                group => MingYiGkpLedgerReader.NormalizeAccount(group.Key),
-                group => (IReadOnlyCollection<string>)group.Select(role => role.CharacterName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                StringComparer.OrdinalIgnoreCase);
-
-        var records = roots
-            .SelectMany(root => _gkpLedgerReader.ReadAll(root, accountCharacters, maxRecords: 80, includeGkpHints: IncludeGkpHints))
-            .Where(record => accountCharacters.ContainsKey(MingYiGkpLedgerReader.NormalizeAccount(record.Account)))
+    private List<MingYiGkpLedgerRecord> ReadScannedRecords(
+        IReadOnlyList<string> roots,
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> accountCharacters) => roots
+            .SelectMany(root => _raidScanService.ReadAll(root, accountCharacters, _dungeonCatalog,
+                DungeonCatalog.CurrentSeasonStartedAt, maximumRecords: 120))
             .GroupBy(record => record.SourceId, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .OrderByDescending(record => record.RecordTime)
             .Take(80)
             .ToList();
+
+    private void ApplyScannedRecords(IReadOnlyList<MingYiGkpLedgerRecord> records, bool silent)
+    {
+        var profile = SelectedProfile;
+        if (profile is null) return;
+        records = records.Where(IsRecordAssignedToCurrentProfile)
+            .Where(MingYiRaidScanService.HasFinancialActivity)
+            .ToList();
+        foreach (var empty in PendingLedgerRecords.Where(item => item.IncomeGold <= 0 && item.ExpenseGold <= 0).ToList())
+        {
+            RemovePendingRecord(empty);
+        }
+        var manualMapNames = _mapNameStore.Load();
+        foreach (var group in records.Where(item => item.MapId is not null && !_dungeonCatalog.TryGet(item.MapId.Value, out _)
+                         && !manualMapNames.ContainsKey(item.MapId.Value)).GroupBy(item => item.MapId!.Value))
+        {
+            if (UnnamedDungeonMaps.All(item => item.MapId != group.Key))
+            {
+                UnnamedDungeonMaps.Add(new UnnamedDungeonMapViewModel(group.Key,
+                    group.SelectMany(item => item.BossNames).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                    group.Select(item => item.CharacterName).Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToList()));
+            }
+        }
+        foreach (var stale in PendingLedgerRecords.Where(item => FindRoleForPendingRecord(item) is null).ToList())
+        {
+            RemovePendingRecord(stale);
+        }
+        // 拍团尚未发工资时先显示 expense-only 的 chat-open 候选。最终摘要出现后，用正式工资
+        // 原地替换这张卡，继续沿用同一 SourceId，避免一车同时留下“未结算”和“已结算”两条。
+        records = records.Select(PromoteSettledChatRecord).ToList();
+        var activeOpenSources = records
+            .Where(item => item.SourceId.Contains(":chat-open:", StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.SourceId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var obsolete in PendingLedgerRecords.Where(item =>
+                     item.SourceId.Contains(":chat-open:", StringComparison.OrdinalIgnoreCase)
+                     && !activeOpenSources.Contains(item.SourceId)).ToList())
+        {
+            RemovePendingRecord(obsolete);
+        }
         var existing = PendingLedgerRecords.Select(item => item.SourceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var ignored = _ledgerRepository.GetIgnoredSources(SelectedProfile.Id);
+        var ignored = _ledgerRepository.GetIgnoredSources(profile.Id);
+        RejectedLedgerRecords.Clear();
         var added = 0;
         var repaired = 0;
         foreach (var record in records)
         {
-            if (existing.Contains(record.SourceId) || ignored.Contains(record.SourceId))
+            if (ignored.Contains(record.SourceId))
             {
+                RejectedLedgerRecords.Add(CreatePendingRecord(record));
+                continue;
+            }
+            var existingItem = PendingLedgerRecords.FirstOrDefault(item =>
+                item.SourceId.Equals(record.SourceId, StringComparison.OrdinalIgnoreCase));
+            if (existingItem is not null)
+            {
+                if (record.SourceId.Contains(":chat-open:", StringComparison.OrdinalIgnoreCase)
+                    || record.SourceId.Contains(":chat-money:", StringComparison.OrdinalIgnoreCase))
+                {
+                    RefreshScannedPendingRecord(existingItem, record);
+                    repaired++;
+                }
                 continue;
             }
 
             if (_ledgerRepository.ContainsSourceMarker(record.SourceId))
             {
-                var oldItem = new PendingLedgerRecordViewModel(record);
+                var oldItem = CreatePendingRecord(record);
                 var oldRole = FindRoleForPendingRecord(oldItem);
                 if (oldRole?.AssignedProfileId is long profileId)
                 {
@@ -777,17 +1198,27 @@ public sealed partial class LedgerViewModel : ObservableObject
                         record.IncomeGold,
                         record.ExpenseGold,
                         PendingLedgerRecordViewModel.FormatDropDetails(record.OwnDrops));
+
+                    var refreshed = ScannedLedgerSessionFactory.Create(
+                        record with { CharacterName = oldRole.CharacterName, Server = oldRole.Server },
+                        profileId,
+                        oldRole.CharacterKey);
+                    if (_structuredLedgerRepository.RepairScannedSession(refreshed))
+                    {
+                        repaired++;
+                    }
                 }
                 continue;
             }
 
-            PendingLedgerRecords.Add(new PendingLedgerRecordViewModel(record));
+            AddPendingRecord(CreatePendingRecord(record));
             added++;
         }
 
         if (added > 0 || repaired > 0)
         {
-            ResetLedgerHistory();
+            RefreshEntries();
+            RefreshProfileCd();
         }
 
         if (!silent)
@@ -803,12 +1234,201 @@ public sealed partial class LedgerViewModel : ObservableObject
         }
     }
 
+    private void RefreshScannedPendingRecord(PendingLedgerRecordViewModel existing, MingYiGkpLedgerRecord freshRecord)
+    {
+        var raidName = string.Equals(existing.RaidName, existing.Record.RaidName, StringComparison.Ordinal)
+            ? freshRecord.RaidName
+            : existing.RaidName;
+        var incomeGold = existing.IncomeGold == decimal.Truncate(existing.Record.IncomeGold)
+            ? decimal.Truncate(freshRecord.IncomeGold)
+            : existing.IncomeGold;
+        var expenseGold = existing.ExpenseGold == decimal.Truncate(existing.Record.ExpenseGold)
+            ? decimal.Truncate(freshRecord.ExpenseGold)
+            : existing.ExpenseGold;
+        var specialDrop = existing.SpecialDrop;
+        var isSelected = existing.IsSelected;
+        var isEditing = existing.IsEditing;
+
+        RemovePendingRecord(existing);
+        var refreshed = CreatePendingRecord(freshRecord);
+        refreshed.RaidName = raidName;
+        refreshed.IncomeGold = incomeGold;
+        refreshed.ExpenseGold = expenseGold;
+        refreshed.SpecialDrop = specialDrop;
+        refreshed.IsSelected = isSelected;
+        refreshed.IsEditing = isEditing;
+        AddPendingRecord(refreshed);
+    }
+
+    private MingYiGkpLedgerRecord PromoteSettledChatRecord(MingYiGkpLedgerRecord record)
+    {
+        if (record.IncomeSource != "副本收入" || record.IncomeGold <= 0
+            || record.SourceId.Contains(":chat-open:", StringComparison.OrdinalIgnoreCase))
+        {
+            return record;
+        }
+
+        var resolver = new DungeonNameResolver(_dungeonCatalog);
+        var normalizedRaid = resolver.Resolve(record.RaidName) ?? record.RaidName;
+        var open = PendingLedgerRecords.FirstOrDefault(item =>
+            item.SourceId.Contains(":chat-open:", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Record.Account, record.Account, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.CharacterName, record.CharacterName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(resolver.Resolve(item.RaidName) ?? item.RaidName, normalizedRaid, StringComparison.OrdinalIgnoreCase)
+            && record.RecordTime >= item.RecordTime
+            && record.RecordTime <= item.RecordTime.AddHours(8));
+        if (open is null)
+        {
+            return record;
+        }
+
+        var sourceId = open.SourceId;
+        RemovePendingRecord(open);
+        return record with { SourceId = sourceId };
+    }
+
+    private async Task RunAutomaticScanAsync()
+    {
+        if (IsLedgerEditorOpen()) return;
+        if (!AutomaticScanEnabled || _automaticScanBusy || SelectedProfile is null)
+        {
+            return;
+        }
+
+        if (!_gameProcessGuard.IsGameRunning())
+        {
+            AutomaticScanStatus = "等待游戏运行。";
+            return;
+        }
+
+        var roots = _scanner.FindGameRoots(GamePath);
+        var profileId = SelectedProfile.Id;
+        var revision = _profileScanRevision;
+        var accountCharacters = Roles.Where(role => role.AssignedProfileId == profileId && !role.IsArchived)
+            .GroupBy(role => role.Account, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => MingYiGkpLedgerReader.NormalizeAccount(group.Key),
+                group => (IReadOnlyCollection<string>)group.Select(role => role.CharacterName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+        if (roots.Count == 0 || accountCharacters.Count == 0) return;
+
+        _automaticScanBusy = true;
+        AutomaticScanStatus = "正在增量扫描…";
+        await _scanGate.WaitAsync();
+        try
+        {
+            if (revision != _profileScanRevision) return;
+            var scan = await Task.Run(() =>
+            {
+                var activeAccounts = ResolveActiveAccounts(roots, accountCharacters);
+                return (ActiveCount: activeAccounts.Count,
+                    Records: activeAccounts.Count == 0 ? [] : ReadScannedRecords(roots, activeAccounts));
+            });
+            if (SelectedProfile?.Id == profileId && revision == _profileScanRevision && !IsLedgerEditorOpen())
+            {
+                if (scan.ActiveCount == 0)
+                {
+                    AutomaticScanStatus = "游戏运行中，等待当前 Profile 账号产生聊天或 JCL。";
+                }
+                else
+                {
+                    ApplyScannedRecords(scan.Records, silent: true);
+                    AutomaticScanStatus = $"上次扫描 {DateTime.Now:HH:mm:ss} · 活跃账号 {scan.ActiveCount} · 候选 {PendingLedgerRecords.Count} 条";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AutomaticScanStatus = $"自动扫描失败：{ex.Message}";
+        }
+        finally
+        {
+            _scanGate.Release();
+            _automaticScanBusy = false;
+        }
+    }
+
+    private Dictionary<string, IReadOnlyCollection<string>> ResolveActiveAccounts(
+        IReadOnlyList<string> roots,
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> accountCharacters)
+    {
+        // The game may stop flushing chat as soon as the raid ends. Keep recently played accounts eligible
+        // long enough for users who open the backup tool after leaving the instance or closing the game UI.
+        var cutoff = DateTime.Now.Subtract(TimeSpan.FromHours(2));
+        var aliases = roots.SelectMany(root => _dataSourceDiagnosticService.Inspect(root, accountCharacters.Keys.ToList()))
+            .Where(item => (item.LatestChatWrite ?? DateTime.MinValue) >= cutoff
+                || (item.LatestCombatLogWrite ?? DateTime.MinValue) >= cutoff)
+            .SelectMany(item => item.Aliases ?? [item.Account])
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(MingYiGkpLedgerReader.NormalizeAccount)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return accountCharacters.Where(pair => aliases.Contains(MingYiGkpLedgerReader.NormalizeAccount(pair.Key)))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsLedgerEditorOpen() => System.Windows.Application.Current?.Windows
+        .OfType<LedgerFieldEditorDialog>().Any(window => window.IsVisible) == true;
+
+    [RelayCommand]
+    private void RefreshDataSourceStatus()
+    {
+        var roots = _scanner.FindGameRoots(GamePath);
+        if (roots.Count == 0)
+        {
+            DataSourceStatuses.Clear();
+            DataSourceSummary = "没有有效游戏路径，无法检查聊天与 JCL。";
+            return;
+        }
+
+        RefreshDataSourceStatusCore(roots);
+        StatusMessage = DataSourceSummary;
+    }
+
+    private void RefreshDataSourceStatusCore(IReadOnlyList<string> roots)
+    {
+        var accounts = Roles.Where(role => role.AssignedProfileId == SelectedProfile?.Id && !role.IsArchived)
+            .Select(role => role.Account).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        ApplyDataSourceStatuses(ReadDataSourceStatuses(roots, accounts));
+    }
+
+    private List<MingYiDataSourceStatus> ReadDataSourceStatuses(
+        IReadOnlyList<string> roots, IReadOnlyCollection<string> accounts) =>
+        roots.SelectMany(root => _dataSourceDiagnosticService.Inspect(root, accounts))
+            .GroupBy(item => item.Account, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.OrderByDescending(item => item.LatestCombatLogWrite ?? item.LatestChatWrite).First())
+            .OrderBy(item => item.Account).ToList();
+
+    private void ApplyDataSourceStatuses(IReadOnlyList<MingYiDataSourceStatus> statuses)
+    {
+        DataSourceStatuses.Clear();
+        foreach (var status in statuses) DataSourceStatuses.Add(new MingYiDataSourceStatusViewModel(status));
+        var ready = statuses.Count(item => item.HasChat && item.HasCombatLog && item.CombatLogEnabled != false);
+        var chatOnly = statuses.Count(item => item.HasChat && !item.HasCombatLog);
+        DataSourceSummary = statuses.Count == 0
+            ? "当前 Profile 没有匹配到茗伊账号数据目录。"
+            : $"已检查 {statuses.Count} 个账号：完整扫描 {ready} 个，只有聊天 {chatOnly} 个。";
+    }
+
     [RelayCommand]
     private void ConfirmPendingLedger(PendingLedgerRecordViewModel? item)
     {
         if (item is null)
         {
             return;
+        }
+
+        var role = FindRoleForPendingRecord(item);
+        if (role is not null && item.HasCombatEvidence)
+        {
+            var conflicts = _ledgerRepository.GetLockouts(role.CharacterKey)
+                .Where(lockout => string.Equals(lockout.RaidName, item.RaidName, StringComparison.OrdinalIgnoreCase)
+                    && item.Record.BossNames.Contains(lockout.BossName, StringComparer.OrdinalIgnoreCase))
+                .Select(lockout => lockout.BossName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (conflicts.Count > 0 && MessageBox.Show(
+                    $"以下 Boss 已存在本 CD 记录：{string.Join("、", conflicts)}\n\n继续确认会保留同一份 CD，并导入本次账目。",
+                    "Boss CD 冲突", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                return;
+            }
         }
 
         var result = PendingImportResult.Duplicate;
@@ -894,7 +1514,7 @@ public sealed partial class LedgerViewModel : ObservableObject
     {
         if (_ledgerRepository.ContainsSourceMarker(item.SourceId))
         {
-            PendingLedgerRecords.Remove(item);
+            RemovePendingRecord(item);
             return PendingImportResult.Duplicate;
         }
 
@@ -949,7 +1569,35 @@ public sealed partial class LedgerViewModel : ObservableObject
                 item.ScanSource));
         }
 
-        PendingLedgerRecords.Remove(item);
+        var adjustedRecord = item.Record with
+        {
+            RaidName = item.RaidName,
+            IncomeGold = item.IncomeGold,
+            ExpenseGold = item.ExpenseGold,
+            CharacterName = role.CharacterName,
+            Server = role.Server
+        };
+        var structured = ScannedLedgerSessionFactory.Create(adjustedRecord, profileId, role.CharacterKey);
+        if (!string.IsNullOrWhiteSpace(item.SpecialDrop))
+        {
+            structured = structured with
+            {
+                Drops = structured.Drops.Concat(
+                [new StructuredLedgerDrop(0, LedgerDropCategory.Special, item.SpecialDrop.Trim(), 0, string.Empty, LedgerValueOrigin.User)]).ToList()
+            };
+        }
+        _structuredLedgerRepository.SaveSession(structured);
+
+        if (item.HasCombatEvidence)
+        {
+            foreach (var bossName in item.Record.BossNames.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                _ledgerRepository.MarkBossCleared(role.CharacterKey, item.RaidName, bossName, item.RecordTime);
+            }
+        }
+
+        RemovePendingRecord(item);
+        RefreshLockouts();
         return PendingImportResult.Imported;
     }
 
@@ -975,9 +1623,12 @@ public sealed partial class LedgerViewModel : ObservableObject
             _ledgerRepository.IgnoreSources(SelectedProfile!.Id, items.Select(item => item.SourceId));
             foreach (var item in items)
             {
-                PendingLedgerRecords.Remove(item);
+                RemovePendingRecord(item);
+                item.IsSelected = false;
+                RejectedLedgerRecords.Add(item);
             }
         });
+        RefreshProfileCd();
         StatusMessage = $"已忽略 {items.Count} 条记录，可使用撤销恢复。";
     }
 
@@ -1004,13 +1655,26 @@ public sealed partial class LedgerViewModel : ObservableObject
     {
         var sessions = OverviewDays.SelectMany(day => day.Sessions).Where(session => session.IsSelected).ToList();
         var ids = sessions.SelectMany(session => session.EntryIds).Distinct().ToList();
-        if (ids.Count == 0)
+        var structuredIds = sessions.Select(session => session.StructuredId).Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0 && structuredIds.Count == 0)
         {
             StatusMessage = "请先勾选要删除的已入账记录。";
             return;
         }
 
-        ExecuteLedgerAction("删除已入账记录", () => _ledgerRepository.DeleteEntries(ids));
+        ExecuteLedgerAction("删除已入账记录", () =>
+        {
+            if (SelectedProfile is null) return;
+            structuredIds.AddRange(sessions
+                .Where(item => !string.IsNullOrWhiteSpace(item.SourceId))
+                .Select(item => _structuredLedgerRepository.GetSessionBySource(SelectedProfile.Id, item.SourceId)?.Id ?? 0)
+                .Where(id => id > 0));
+            _ledgerRepository.IgnoreSources(SelectedProfile.Id,
+                sessions.Select(item => item.SourceId).Where(source => !string.IsNullOrWhiteSpace(source)));
+            ids.AddRange(_structuredLedgerRepository.GetLinkedLegacyEntryIds(structuredIds));
+            _ledgerRepository.DeleteEntries(ids.Distinct());
+            _structuredLedgerRepository.DeleteSessions(SelectedProfile.Id, structuredIds.Distinct());
+        });
         RefreshEntries();
         StatusMessage = $"已删除 {sessions.Count} 组账目，可使用撤销恢复。";
     }
@@ -1052,9 +1716,25 @@ public sealed partial class LedgerViewModel : ObservableObject
         ExecuteLedgerAction("忽略待确认记录", () =>
         {
             _ledgerRepository.IgnoreSources(SelectedProfile!.Id, [item.SourceId]);
-            PendingLedgerRecords.Remove(item);
+            RemovePendingRecord(item);
+            RejectedLedgerRecords.Add(item);
         });
+        RefreshProfileCd();
         StatusMessage = $"已忽略记录：{item.RaidName}，可使用撤销恢复。";
+    }
+
+    [RelayCommand]
+    private void RestoreRejectedLedger(PendingLedgerRecordViewModel? item)
+    {
+        if (item is null || SelectedProfile is null) return;
+        ExecuteLedgerAction("恢复已拒绝记录", () =>
+        {
+            _ledgerRepository.RestoreIgnoredSources(SelectedProfile.Id, [item.SourceId]);
+            RejectedLedgerRecords.Remove(item);
+            if (FindRoleForPendingRecord(item) is not null) AddPendingRecord(item);
+        });
+        RefreshProfileCd();
+        StatusMessage = $"已恢复待确认记录：{item.RaidName}。";
     }
 
     [RelayCommand]
@@ -1110,18 +1790,27 @@ public sealed partial class LedgerViewModel : ObservableObject
     private LedgerStateSnapshot CaptureLedgerState(long profileId) => new(
         profileId,
         _ledgerRepository.GetEntries(profileId, int.MaxValue).ToList(),
+        _structuredLedgerRepository.GetSessions(profileId, limit: 100000).ToList(),
+        _structuredLedgerRepository.GetTeamTags(profileId).ToList(),
         PendingLedgerRecords.Select(item => item.Clone()).ToList(),
+        RejectedLedgerRecords.Select(item => item.Clone()).ToList(),
         _ledgerRepository.GetIgnoredSources(profileId).ToList());
 
     private void RestoreLedgerState(LedgerStateSnapshot state)
     {
         _ledgerRepository.ReplaceProfileEntries(state.ProfileId, state.Entries);
+        _structuredLedgerRepository.ReplaceProfileSessions(state.ProfileId, state.StructuredSessions);
+        _structuredLedgerRepository.ReplaceProfileTeamTags(state.ProfileId, state.TeamTags);
         _ledgerRepository.ReplaceIgnoredSources(state.ProfileId, state.IgnoredSources);
-        PendingLedgerRecords.Clear();
+        ClearPendingRecords();
         foreach (var item in state.PendingRecords.Select(item => item.Clone()))
         {
-            PendingLedgerRecords.Add(item);
+            AddPendingRecord(item, persist: false);
         }
+        _ledgerRepository.ReplacePendingCandidates(state.ProfileId,
+            PendingLedgerRecords.Select(item => ToPendingCandidate(state.ProfileId, item)).ToList());
+        RejectedLedgerRecords.Clear();
+        foreach (var item in state.RejectedRecords.Select(item => item.Clone())) RejectedLedgerRecords.Add(item);
         RefreshPendingFilterOptions();
         RefreshEntries();
     }
@@ -1143,7 +1832,10 @@ public sealed partial class LedgerViewModel : ObservableObject
     private sealed record LedgerStateSnapshot(
         long ProfileId,
         IReadOnlyList<LedgerEntryRecord> Entries,
+        IReadOnlyList<StructuredLedgerSession> StructuredSessions,
+        IReadOnlyList<LedgerTeamTag> TeamTags,
         IReadOnlyList<PendingLedgerRecordViewModel> PendingRecords,
+        IReadOnlyList<PendingLedgerRecordViewModel> RejectedRecords,
         IReadOnlyList<string> IgnoredSources);
 
     private sealed record LedgerHistoryStep(
@@ -1256,6 +1948,7 @@ public sealed partial class LedgerViewModel : ObservableObject
         UnnamedDungeonMaps.Remove(item);
         StatusMessage = $"已记住编号 {item.MapId} = {item.SelectedRaidName}，正在应用已同步的数据…";
         ApplyDungeonRows(_lastDungeonRows);
+        _ = ScanGkpLedgerCoreAsync(silent: true);
     }
 
     private void ApplyDungeonRows(IReadOnlyList<DungeonCdRow> rows)
@@ -1304,8 +1997,7 @@ public sealed partial class LedgerViewModel : ObservableObject
             }
 
             var role = Roles.FirstOrDefault(candidate =>
-                string.Equals(candidate.Account, row.Account, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(candidate.CharacterName, row.CharacterName, StringComparison.OrdinalIgnoreCase));
+                MingYiDungeonCdReader.MatchesCharacter(row, candidate.Account, candidate.CharacterName));
             if (role is null)
             {
                 unmatchedCharacters.Add($"{row.Account}/{row.CharacterName}");
@@ -1475,22 +2167,100 @@ public sealed partial class LedgerViewModel : ObservableObject
     private LedgerRoleViewModel? FindRoleForPendingRecord(PendingLedgerRecordViewModel item)
     {
         var account = MingYiGkpLedgerReader.NormalizeAccount(item.Account);
-        var exact = Roles.FirstOrDefault(role =>
-            string.Equals(MingYiGkpLedgerReader.NormalizeAccount(role.Account), account, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(role.CharacterName, item.CharacterName, StringComparison.OrdinalIgnoreCase));
-        if (exact is not null)
-        {
-            return exact;
-        }
-
         return Roles.FirstOrDefault(role =>
             role.AssignedProfileId == SelectedProfile?.Id
             && !role.IsArchived
-            && string.Equals(MingYiGkpLedgerReader.NormalizeAccount(role.Account), account, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(MingYiGkpLedgerReader.NormalizeAccount(role.Account), account, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(role.CharacterName, item.CharacterName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private PendingLedgerRecordViewModel CreatePendingRecord(MingYiGkpLedgerRecord record)
+    {
+        var account = MingYiGkpLedgerReader.NormalizeAccount(record.Account);
+        var role = Roles.FirstOrDefault(item =>
+            item.AssignedProfileId == SelectedProfile?.Id
+            && !item.IsArchived
+            && string.Equals(MingYiGkpLedgerReader.NormalizeAccount(item.Account), account, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.CharacterName, record.CharacterName, StringComparison.OrdinalIgnoreCase));
+        return new PendingLedgerRecordViewModel(record, role?.Sect);
+    }
+
+    private void LoadPendingCandidates()
+    {
+        if (SelectedProfile is null) return;
+        foreach (var draft in _ledgerRepository.GetPendingCandidates(SelectedProfile.Id))
+        {
+            if (!MingYiRaidScanService.HasFinancialActivity(draft.Record)
+                || !IsRecordAssignedToCurrentProfile(draft.Record))
+            {
+                _ledgerRepository.DeletePendingCandidate(SelectedProfile.Id, draft.Record.SourceId);
+                continue;
+            }
+            var item = CreatePendingRecord(draft.Record);
+            item.RaidName = draft.RaidName;
+            item.IncomeGold = decimal.Truncate(draft.IncomeGold);
+            item.ExpenseGold = decimal.Truncate(draft.ExpenseGold);
+            item.SpecialDrop = draft.SpecialDrop;
+            AddPendingRecord(item, persist: false);
+        }
+    }
+
+    private void AddPendingRecord(PendingLedgerRecordViewModel item, bool persist = true)
+    {
+        if (PendingLedgerRecords.Any(existing => existing.SourceId.Equals(item.SourceId, StringComparison.OrdinalIgnoreCase))) return;
+        item.PropertyChanged -= PendingRecord_PropertyChanged;
+        item.PropertyChanged += PendingRecord_PropertyChanged;
+        PendingLedgerRecords.Add(item);
+        if (persist && SelectedProfile is not null)
+        {
+            _ledgerRepository.UpsertPendingCandidate(ToPendingCandidate(SelectedProfile.Id, item));
+        }
+    }
+
+    private void RemovePendingRecord(PendingLedgerRecordViewModel item)
+    {
+        item.PropertyChanged -= PendingRecord_PropertyChanged;
+        PendingLedgerRecords.Remove(item);
+        if (SelectedProfile is not null)
+        {
+            _ledgerRepository.DeletePendingCandidate(SelectedProfile.Id, item.SourceId);
+        }
+    }
+
+    private void ClearPendingRecords()
+    {
+        foreach (var item in PendingLedgerRecords) item.PropertyChanged -= PendingRecord_PropertyChanged;
+        PendingLedgerRecords.Clear();
+    }
+
+    private void PendingRecord_PropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (sender is not PendingLedgerRecordViewModel item || SelectedProfile is null
+            || args.PropertyName is not (nameof(PendingLedgerRecordViewModel.RaidName)
+                or nameof(PendingLedgerRecordViewModel.IncomeGold)
+                or nameof(PendingLedgerRecordViewModel.ExpenseGold)
+                or nameof(PendingLedgerRecordViewModel.SpecialDrop))) return;
+        _ledgerRepository.UpsertPendingCandidate(ToPendingCandidate(SelectedProfile.Id, item));
+    }
+
+    private static PendingLedgerCandidateRecord ToPendingCandidate(long profileId, PendingLedgerRecordViewModel item) =>
+        new(profileId, item.Record, item.RaidName, item.IncomeGold, item.ExpenseGold, item.SpecialDrop);
+
+    private bool IsRecordAssignedToCurrentProfile(MingYiGkpLedgerRecord record)
+    {
+        if (string.IsNullOrWhiteSpace(record.CharacterName)) return false;
+        var account = MingYiGkpLedgerReader.NormalizeAccount(record.Account);
+        return Roles.Any(role =>
+            role.AssignedProfileId == SelectedProfile?.Id
+            && !role.IsArchived
+            && string.Equals(MingYiGkpLedgerReader.NormalizeAccount(role.Account), account, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(role.CharacterName, record.CharacterName, StringComparison.OrdinalIgnoreCase));
     }
 
     private void RefreshEntries()
     {
+        var selectedSessionIds = OverviewDays.SelectMany(day => day.Sessions)
+            .Where(session => session.IsSelected).Select(session => session.StructuredId).ToHashSet();
         var records = _ledgerRepository.GetEntries(SelectedProfile?.Id, 5000)
             .Where(entry => entry.Date >= OverviewStartDate.Date && entry.Date < OverviewEndDate.Date.AddDays(1))
             .ToList();
@@ -1500,11 +2270,24 @@ public sealed partial class LedgerViewModel : ObservableObject
             Entries.Add(new LedgerEntryRowViewModel(entry));
         }
 
-        var sessions = records
-            .GroupBy(GetLedgerSessionKey, StringComparer.OrdinalIgnoreCase)
-            .Select(group => new LedgerSessionViewModel(group.ToList()))
+        var sessions = (SelectedProfile is null
+                ? []
+                : _structuredLedgerRepository.GetSessions(
+                    SelectedProfile.Id,
+                    OverviewStartDate.Date,
+                    OverviewEndDate.Date.AddDays(1),
+                    100000))
+            .Select(session => new LedgerSessionViewModel(session))
             .OrderByDescending(session => session.Date)
             .ToList();
+        // 角色名按门派染色：从名册按角色名查门派（认不出的保持不染色）。
+        var sectByName = BuildSectByCharacterName();
+        foreach (var session in sessions)
+        {
+            session.IsSelected = selectedSessionIds.Contains(session.StructuredId);
+            session.CharacterSectBrush = NameBrushForSect(
+                sectByName.GetValueOrDefault(session.CharacterName));
+        }
         OverviewDays.Clear();
         foreach (var day in sessions.GroupBy(session => session.Date.Date).OrderByDescending(group => group.Key))
         {
@@ -1522,7 +2305,247 @@ public sealed partial class LedgerViewModel : ObservableObject
             sessions.Count(session => !string.IsNullOrWhiteSpace(session.SpecialDrop)),
             sessions.GroupBy(session => session.CharacterName).OrderByDescending(group => group.Sum(item => item.Net)).Select(group => group.Key).FirstOrDefault() ?? "暂无",
             sessions.GroupBy(session => session.RaidName).OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault() ?? "暂无");
+        RefreshDetailedSessions();
+        RefreshTeamTags();
         RefreshLockouts();
+    }
+
+    private void RefreshTeamTags()
+    {
+        TeamTags.Clear();
+        if (SelectedProfile is null) return;
+        foreach (var tag in _structuredLedgerRepository.GetTeamTags(SelectedProfile.Id))
+            TeamTags.Add(new LedgerTeamTagViewModel(tag));
+    }
+
+    [RelayCommand]
+    private void AddTeamTag()
+    {
+        if (SelectedProfile is null || string.IsNullOrWhiteSpace(NewTeamTagName))
+        {
+            StatusMessage = "请填写团牌名称。";
+            return;
+        }
+        ExecuteLedgerAction("新增团牌", () => _structuredLedgerRepository.SaveTeamTag(new LedgerTeamTag(
+            0, SelectedProfile.Id, NewTeamTagName, NewTeamTagLeader, NewTeamTagNote, default, default)));
+        NewTeamTagName = string.Empty;
+        NewTeamTagLeader = string.Empty;
+        NewTeamTagNote = string.Empty;
+        RefreshTeamTags();
+        StatusMessage = "团牌已保存，可使用撤销恢复。";
+    }
+
+    [RelayCommand]
+    private void SaveTeamTag(LedgerTeamTagViewModel? item)
+    {
+        if (item is null || SelectedProfile is null || string.IsNullOrWhiteSpace(item.Name)) return;
+        ExecuteLedgerAction("修改团牌", () => _structuredLedgerRepository.SaveTeamTag(item.ToRecord()));
+        RefreshTeamTags();
+        StatusMessage = "团牌修改已保存，可使用撤销恢复。";
+    }
+
+    [RelayCommand]
+    private void DeleteTeamTag(LedgerTeamTagViewModel? item)
+    {
+        if (item is null || SelectedProfile is null) return;
+        ExecuteLedgerAction("删除团牌", () => _structuredLedgerRepository.DeleteTeamTags(SelectedProfile.Id, [item.Id]));
+        RefreshTeamTags();
+        StatusMessage = "团牌已删除，可使用撤销恢复。";
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedTeamTags()
+    {
+        if (SelectedProfile is null) return;
+        var ids = TeamTags.Where(item => item.IsSelected).Select(item => item.Id).ToList();
+        if (ids.Count == 0)
+        {
+            StatusMessage = "请先选择要删除的团牌。";
+            return;
+        }
+        ExecuteLedgerAction("批量删除团牌", () => _structuredLedgerRepository.DeleteTeamTags(SelectedProfile.Id, ids));
+        RefreshTeamTags();
+        StatusMessage = $"已删除 {ids.Count} 条团牌，可使用撤销恢复。";
+    }
+
+    private void RefreshDetailedSessions()
+    {
+        var selectedIds = DetailedSessions.Where(item => item.IsSelected).Select(item => item.Id).ToHashSet();
+        var expandedIds = DetailedSessions.Where(item => item.IsExpanded).Select(item => item.Id).ToHashSet();
+        foreach (var item in DetailedSessions) item.PropertyChanged -= DetailedSelectionChanged;
+        DetailedSessions.Clear();
+        if (SelectedProfile is null)
+        {
+            NotifyDetailedSelection();
+            return;
+        }
+        var sectByName = BuildSectByCharacterName();
+        foreach (var session in _structuredLedgerRepository.GetSessions(SelectedProfile.Id, limit: 100000))
+        {
+            var item = new StructuredLedgerSessionViewModel(session)
+            {
+                CharacterSectBrush = NameBrushForSect(sectByName.GetValueOrDefault(session.CharacterName)),
+                IsSelected = selectedIds.Contains(session.Id),
+                IsExpanded = expandedIds.Contains(session.Id),
+            };
+            item.PropertyChanged += DetailedSelectionChanged;
+            DetailedSessions.Add(item);
+        }
+        NotifyDetailedSelection();
+        OnPropertyChanged(nameof(DetailedSessionCount));
+        OnPropertyChanged(nameof(DetailedIncome));
+        OnPropertyChanged(nameof(DetailedExpense));
+        OnPropertyChanged(nameof(DetailedNet));
+        RefreshAnalytics();
+    }
+
+    private void RefreshAnalytics()
+    {
+        if (SelectedProfile is null)
+        {
+            AnalyticsOverview = EmptyOverviewReport();
+            MonthlyReport = EmptyMonthlyReport();
+            return;
+        }
+
+        var sessions = _structuredLedgerRepository.GetSessions(SelectedProfile.Id);
+        AnalyticsOverview = _analyticsService.BuildOverview(
+            sessions,
+            OverviewStartDate.Date,
+            OverviewEndDate.Date.AddDays(1),
+            SelectedReportMonth);
+        MonthlyReport = _analyticsService.BuildMonthly(sessions, SelectedReportMonth.Year, SelectedReportMonth.Month);
+        RebuildMonthlyCharts();
+    }
+
+    // 月报的两个紧凑图表：柱高/条宽在这里按最大值归一成像素，XAML 直接绑 double。
+    public ObservableCollection<MonthlyTrendBarViewModel> MonthlyTrendBars { get; } = new();
+    public ObservableCollection<MonthlyExpenseBarViewModel> MonthlyExpenseBars { get; } = new();
+
+    private void RebuildMonthlyCharts()
+    {
+        MonthlyTrendBars.Clear();
+        MonthlyExpenseBars.Clear();
+
+        const double trendMaxPx = 120;
+        var trend = MonthlyReport.SixMonthTrend;
+        var maxAbs = trend.Count == 0 ? 0m : trend.Max(item => Math.Abs(item.Net));
+        foreach (var day in trend)
+        {
+            var h = maxAbs <= 0 ? 2.0 : Math.Max(3.0, (double)(Math.Abs(day.Net) / maxAbs) * trendMaxPx);
+            MonthlyTrendBars.Add(new MonthlyTrendBarViewModel($"{day.Date:yyyy-MM}", day.Net, h));
+        }
+
+        const double barTrackPx = 240;
+        var cats = MonthlyReport.ExpenseCategories;
+        var maxAmount = cats.Count == 0 ? 0m : cats.Max(item => item.Amount);
+        foreach (var cat in cats)
+        {
+            var wpx = maxAmount <= 0 ? 2.0 : Math.Max(4.0, (double)(cat.Amount / maxAmount) * barTrackPx);
+            MonthlyExpenseBars.Add(new MonthlyExpenseBarViewModel(
+                LedgerAnalyticsService.CategoryLabel(cat.Category), cat.Amount, wpx));
+        }
+    }
+
+    private static LedgerOverviewReport EmptyOverviewReport() => new(
+        DateTime.Today, DateTime.Today.AddDays(1), 0, 0, 0, 0, 0, "暂无", [], [], [], [], []);
+
+    private static MonthlyLedgerReport EmptyMonthlyReport() => new(
+        DateTime.Today.Year, DateTime.Today.Month, 0, 0, 0, 0, 0, 0, 0, null,
+        "暂无", "暂无", "暂无", "暂无", 0, 0, 0, 0, [], []);
+
+    [RelayCommand]
+    private void SaveDetailedSession(StructuredLedgerSessionViewModel? item)
+    {
+        if (item is null || SelectedProfile is null) return;
+        ExecuteLedgerAction("保存正式账目", () => _structuredLedgerRepository.SaveSession(item.ToSession() with { IsManual = true }));
+        RefreshDetailedSessions();
+        StatusMessage = $"已保存：{item.CharacterName} / {item.RaidName}。";
+    }
+
+    public void EditDetailedSession(StructuredLedgerSessionViewModel item, LedgerEditField field)
+    {
+        if (SelectedProfile is null || item.ToSession().ProfileId != SelectedProfile.Id) return;
+        var dialog = new LedgerFieldEditorDialog(item.ToSession(), field)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        if (dialog.ShowDialog() == true && dialog.Result is not null)
+            ApplyDetailedSessionEdit(dialog.Result);
+    }
+
+    public void ApplyDetailedSessionEdit(StructuredLedgerSession edited)
+    {
+        if (SelectedProfile is null || edited.ProfileId != SelectedProfile.Id
+            || _structuredLedgerRepository.GetSession(edited.Id)?.ProfileId != SelectedProfile.Id) return;
+        ExecuteLedgerAction("修改正式账目", () => _structuredLedgerRepository.SaveSession(edited with { IsManual = true }));
+        RefreshEntries();
+        StatusMessage = "已保存修改，可使用撤销恢复；自动扫描不会覆盖手动校正。";
+    }
+
+    [RelayCommand]
+    private void DeleteDetailedSession(StructuredLedgerSessionViewModel? item)
+    {
+        if (item is null || SelectedProfile is null) return;
+        DeleteDetailedSessions([item]);
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedDetailedSessions()
+    {
+        if (SelectedProfile is null) return;
+        var selected = DetailedSessions.Where(item => item.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            StatusMessage = "请先选择要删除的正式账目。";
+            return;
+        }
+        DeleteDetailedSessions(selected);
+    }
+
+    private void DeleteDetailedSessions(IReadOnlyList<StructuredLedgerSessionViewModel> selected)
+    {
+        if (SelectedProfile is null) return;
+        ExecuteLedgerAction("删除所选正式账目", () =>
+        {
+            _ledgerRepository.IgnoreSources(SelectedProfile.Id,
+                selected.Select(item => item.SourceId).Where(source => !string.IsNullOrWhiteSpace(source)));
+            _structuredLedgerRepository.DeleteSessions(SelectedProfile.Id, selected.Select(item => item.Id));
+        });
+        RefreshEntries();
+        StatusMessage = $"已删除 {selected.Count} 场正式账目，可使用撤销恢复。";
+    }
+
+    [RelayCommand]
+    private void SelectAllDetailedSessions() => SetDetailedSelection(true);
+
+    [RelayCommand]
+    private void ClearDetailedSelection() => SetDetailedSelection(false);
+
+    private void SetDetailedSelection(bool selected)
+    {
+        _settingDetailedSelection = true;
+        try
+        {
+            foreach (var item in DetailedSessions) item.IsSelected = selected;
+        }
+        finally
+        {
+            _settingDetailedSelection = false;
+            NotifyDetailedSelection();
+        }
+    }
+
+    private void DetailedSelectionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_settingDetailedSelection && e.PropertyName == nameof(StructuredLedgerSessionViewModel.IsSelected))
+            NotifyDetailedSelection();
+    }
+
+    private void NotifyDetailedSelection()
+    {
+        OnPropertyChanged(nameof(SelectedDetailedSessionCount));
+        OnPropertyChanged(nameof(AllDetailedSessionsSelected));
     }
 
     private static string GetLedgerSessionKey(LedgerEntryRecord entry)
@@ -1568,19 +2591,31 @@ public sealed partial class LedgerViewModel : ObservableObject
 
     /// <summary>
     /// 重建 Boss CD 矩阵：横轴=角色(列)，竖轴=副本档(行，显示全名)，一次看多个角色是否搞定。视角
-    /// (<see cref="ProfileCdScope"/>)决定行(副本)：默认=固定 13 行(阆10/n/h/m、弓h、冷九武西河雷达白 各10人)；
+    /// (<see cref="ProfileCdScope"/>)决定行(副本)：默认=当前版本清单（支持用户自定义）；
     /// 全部=有进度赛季+最新赛季的所有团队副本；只看打过的=只留有人进过的副本 + 只留有进度的角色列。
     /// </summary>
     private void RefreshProfileCd()
     {
         ProfileCdCharColumns.Clear();
         ProfileCdRaidRows.Clear();
+        WeeklyCdRaidHeaders.Clear();
+        WeeklyCdRoleRows.Clear();
+        WeeklyCdCharColumns.Clear();
+        WeeklyCdRaidRows.Clear();
 
         var profileId = SelectedProfile?.Id;
+        if (profileId is null)
+        {
+            return;
+        }
+
+        var preferences = _bossCdPreferenceStore.Get(profileId.Value);
         var profileRoles = Roles.Where(role => role.AssignedProfileId == profileId && !role.IsArchived).ToList();
+        var profileRoleKeys = profileRoles.Select(role => role.CharacterKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // charKey -> (raidLabel -> 已打 boss 名集合)
         var clearedByRole = _ledgerRepository.GetLockouts()
+            .Where(lockout => profileRoleKeys.Contains(lockout.CharacterKey))
             .GroupBy(lockout => lockout.CharacterKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 group => group.Key,
@@ -1592,12 +2627,27 @@ public sealed partial class LedgerViewModel : ObservableObject
                         StringComparer.OrdinalIgnoreCase),
                 StringComparer.OrdinalIgnoreCase);
 
-        var raids = BuildProfileCdRaids(clearedByRole);
+        var pendingByRole = PendingLedgerRecords.Where(item => item.HasCombatEvidence)
+            .Select(item => (Item: item, Role: FindRoleForPendingRecord(item)))
+            .Where(pair => pair.Role is not null)
+            .GroupBy(pair => pair.Role!.CharacterKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key,
+                group => group.GroupBy(pair => pair.Item.RaidName, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(raid => raid.Key,
+                        raid => raid.SelectMany(pair => pair.Item.Record.BossNames).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                        StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+
+        var raids = BuildProfileCdRaids(clearedByRole, preferences);
 
         // 列 = 角色。只看打过的视角只留在这些副本里有进度的角色。
         var columnRoles = (ProfileCdScope == ProfileCdScope.ClearedOnly
             ? profileRoles.Where(role => RoleHasProgressInRaids(role, raids, clearedByRole))
-            : profileRoles).ToList();
+            : profileRoles)
+            .OrderByDescending(role => Contains(preferences.PinnedRoleKeys, role.CharacterKey))
+            .ThenBy(role => OrderIndex(preferences.RoleOrder, role.CharacterKey))
+            .ThenBy(role => role.Account, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(role => role.CharacterName, StringComparer.CurrentCulture)
+            .ToList();
 
         if (raids.Count == 0 || columnRoles.Count == 0)
         {
@@ -1607,7 +2657,9 @@ public sealed partial class LedgerViewModel : ObservableObject
         foreach (var role in columnRoles)
         {
             ProfileCdCharColumns.Add(new ProfileCdCharColumnViewModel(
-                role.CharacterName, role.Server, role.Sect, ResolveSectBrush(role.Sect)));
+                role.CharacterKey, role.Account, role.CharacterName, role.Server, role.Sect, ResolveSectBrush(role.Sect),
+                Contains(preferences.FavoriteRoleKeys, role.CharacterKey),
+                Contains(preferences.PinnedRoleKeys, role.CharacterKey)));
         }
 
         // 行 = 副本档。每行横向排开每个角色的格子（顺序跟列头一致）。
@@ -1621,12 +2673,20 @@ public sealed partial class LedgerViewModel : ObservableObject
                         ? names
                         : null;
                 var dots = raid.Bosses
-                    .Select(boss => new ProfileCdDotViewModel(
-                        boss,
-                        cleared is not null && cleared.Contains(boss),
-                        role.CharacterKey,
-                        raid.Label,
-                        $"{role.CharacterName}　{raid.Label}　{boss}　(Ctrl+点击 手动标记/取消)"))
+                    .Select(boss =>
+                    {
+                        var pending = pendingByRole.TryGetValue(role.CharacterKey, out var pendingRaids)
+                            && pendingRaids.TryGetValue(raid.Label, out var pendingBosses)
+                            && pendingBosses.Contains(boss);
+                        return new ProfileCdDotViewModel(
+                            boss,
+                            cleared is not null && cleared.Contains(boss),
+                            pending,
+                            role.CharacterKey,
+                            raid.Label,
+                            $"{role.CharacterName}　{raid.Label}　{boss}　"
+                            + (pending ? "待确认扫描证据；确认后写入 CD" : "Ctrl+点击 手动标记/取消"));
+                    })
                     .ToList();
                 var clearedCount = dots.Count(dot => dot.IsCleared);
                 cells.Add(new ProfileCdCellViewModel(
@@ -1634,8 +2694,66 @@ public sealed partial class LedgerViewModel : ObservableObject
                     $"{role.CharacterName}　{raid.Label}　{clearedCount}/{raid.Bosses.Count}"));
             }
 
-            ProfileCdRaidRows.Add(new ProfileCdRaidRowViewModel(raid.Label, cells));
+            ProfileCdRaidRows.Add(new ProfileCdRaidRowViewModel(raid.Label, cells,
+                Contains(preferences.FavoriteRaidLabels, raid.Label),
+                Contains(preferences.PinnedRaidLabels, raid.Label),
+                Contains(preferences.HiddenRaidLabels, raid.Label)));
         }
+
+        foreach (var raid in raids) WeeklyCdRaidHeaders.Add(raid.Label);
+        foreach (var role in columnRoles)
+        {
+            var cells = raids.Select(raid =>
+            {
+                var cleared = CountKnownBossProgress(role.CharacterKey, raid, clearedByRole, pendingByRole);
+                return new WeeklyCdCellViewModel(raid.Label, cleared, raid.Bosses.Count);
+            }).ToList();
+            WeeklyCdRoleRows.Add(new WeeklyCdRoleRowViewModel(role.CharacterName, role.Server, role.Sect,
+                role.EquipmentScore, ResolveSectBrush(role.Sect), cells));
+        }
+
+        // 转置版：角色列 / 副本行（跟 Boss 详情同向）。
+        foreach (var role in columnRoles)
+        {
+            WeeklyCdCharColumns.Add(new ProfileCdCharColumnViewModel(
+                role.CharacterKey, role.Account, role.CharacterName, role.Server, role.Sect, ResolveSectBrush(role.Sect),
+                Contains(preferences.FavoriteRoleKeys, role.CharacterKey),
+                Contains(preferences.PinnedRoleKeys, role.CharacterKey)));
+        }
+        foreach (var raid in raids)
+        {
+            var cells = columnRoles.Select(role =>
+            {
+                var cleared = CountKnownBossProgress(role.CharacterKey, raid, clearedByRole, pendingByRole);
+                return new WeeklyCdCellViewModel(raid.Label, cleared, raid.Bosses.Count);
+            }).ToList();
+            WeeklyCdRaidRows.Add(new WeeklyCdRaidStatusRowViewModel(raid.Label, cells,
+                Contains(preferences.FavoriteRaidLabels, raid.Label),
+                Contains(preferences.PinnedRaidLabels, raid.Label),
+                Contains(preferences.HiddenRaidLabels, raid.Label)));
+        }
+    }
+
+    private static int CountKnownBossProgress(
+        string characterKey,
+        DungeonRaidMode raid,
+        IReadOnlyDictionary<string, Dictionary<string, HashSet<string>>> confirmedByRole,
+        IReadOnlyDictionary<string, Dictionary<string, HashSet<string>>> pendingByRole)
+    {
+        HashSet<string>? confirmed = null;
+        if (confirmedByRole.TryGetValue(characterKey, out var confirmedRaids))
+        {
+            confirmedRaids.TryGetValue(raid.Label, out confirmed);
+        }
+
+        HashSet<string>? pending = null;
+        if (pendingByRole.TryGetValue(characterKey, out var pendingRaids))
+        {
+            pendingRaids.TryGetValue(raid.Label, out pending);
+        }
+
+        return raid.Bosses.Count(boss =>
+            confirmed?.Contains(boss) == true || pending?.Contains(boss) == true);
     }
 
     /// <summary>Ctrl+点击矩阵圆点：手动翻转这个角色×副本×boss 的已打/未打（覆盖茗伊同步的结果）。</summary>
@@ -1655,16 +2773,19 @@ public sealed partial class LedgerViewModel : ObservableObject
 
     /// <summary>按当前视角决定矩阵的行（副本，有序）。</summary>
     private List<DungeonRaidMode> BuildProfileCdRaids(
-        Dictionary<string, Dictionary<string, HashSet<string>>> clearedByRole)
+        Dictionary<string, Dictionary<string, HashSet<string>>> clearedByRole,
+        BossCdProfilePreferences preferences)
     {
+        List<DungeonRaidMode> result;
         if (ProfileCdScope == ProfileCdScope.Default)
         {
-            // 固定 13 列，按用户给的顺序；目录里没有的（数据太旧）跳过。
-            return DungeonCatalog.DefaultViewLabels
+            var labels = GetDefaultRaidLabels(preferences, clearedByRole);
+            result = labels
                 .Select(label => _dungeonCatalog.FindTeamRaid(label))
                 .Where(raid => raid is not null)
                 .Select(raid => raid!)
                 .ToList();
+            return SortRaids(result, preferences);
         }
 
         var progressedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1682,15 +2803,125 @@ public sealed partial class LedgerViewModel : ObservableObject
         // 只看打过的：只留有人进过的列。
         if (ProfileCdScope == ProfileCdScope.ClearedOnly)
         {
-            return _dungeonCatalog.Seasons
+            result = _dungeonCatalog.Seasons
                 .SelectMany(season => season.TeamRaids)
                 .Where(raid => progressedLabels.Contains(raid.Label))
+                .Where(raid => !Contains(preferences.HiddenRaidLabels, raid.Label))
                 .ToList();
+            return SortRaids(result, preferences);
         }
 
         // 全部：所有赛季/资料片的团队副本全列出来（越新的赛季排越前），包括没进度的老赛季。
-        return _dungeonCatalog.Seasons.SelectMany(season => season.TeamRaids).ToList();
+        result = _dungeonCatalog.Seasons.SelectMany(season => season.TeamRaids).ToList();
+        return SortRaids(result, preferences);
     }
+
+    public void ReorderProfileCdRole(ProfileCdCharColumnViewModel dragged, ProfileCdCharColumnViewModel target)
+    {
+        if (SelectedProfile is null || string.Equals(dragged.CharacterKey, target.CharacterKey, StringComparison.OrdinalIgnoreCase)) return;
+        var preferences = _bossCdPreferenceStore.Get(SelectedProfile.Id);
+        BossCdOrdering.MoveToTargetPosition(preferences.RoleOrder, ProfileCdCharColumns.Select(item => item.CharacterKey),
+            dragged.CharacterKey, target.CharacterKey);
+        SaveBossCdPreferences(preferences);
+    }
+
+    public void ReorderProfileCdRaid(IProfileCdRaidItem dragged, IProfileCdRaidItem target)
+    {
+        if (SelectedProfile is null || string.Equals(dragged.FullName, target.FullName, StringComparison.OrdinalIgnoreCase)) return;
+        var preferences = _bossCdPreferenceStore.Get(SelectedProfile.Id);
+        BossCdOrdering.MoveToTargetPosition(preferences.RaidOrder, ProfileCdRaidRows.Select(item => item.FullName),
+            dragged.FullName, target.FullName);
+        SaveBossCdPreferences(preferences);
+    }
+
+    public void ToggleFavoriteProfileCdRole(ProfileCdCharColumnViewModel role) =>
+        UpdateRolePreference(role.CharacterKey, preferences => Toggle(preferences.FavoriteRoleKeys, role.CharacterKey));
+
+    public void TogglePinnedProfileCdRole(ProfileCdCharColumnViewModel role) =>
+        UpdateRolePreference(role.CharacterKey, preferences => Toggle(preferences.PinnedRoleKeys, role.CharacterKey));
+
+    public void ArchiveProfileCdRole(ProfileCdCharColumnViewModel role)
+    {
+        _profileStore.SetRoleArchived(role.CharacterKey, true);
+        StatusMessage = $"已归档：{role.CharacterName}。可在账号归属页恢复。";
+        RefreshRoles();
+        RefreshEntries();
+    }
+
+    public void ToggleFavoriteProfileCdRaid(IProfileCdRaidItem raid) =>
+        UpdateRaidPreference(preferences => Toggle(preferences.FavoriteRaidLabels, raid.FullName));
+
+    public void TogglePinnedProfileCdRaid(IProfileCdRaidItem raid) =>
+        UpdateRaidPreference(preferences => Toggle(preferences.PinnedRaidLabels, raid.FullName));
+
+    public void ToggleHiddenProfileCdRaid(IProfileCdRaidItem raid) =>
+        UpdateRaidPreference(preferences => Toggle(preferences.HiddenRaidLabels, raid.FullName));
+
+    private void UpdateRolePreference(string characterKey, Action<BossCdProfilePreferences> update)
+    {
+        if (SelectedProfile is null) return;
+        var preferences = _bossCdPreferenceStore.Get(SelectedProfile.Id);
+        update(preferences);
+        SaveBossCdPreferences(preferences);
+    }
+
+    private void UpdateRaidPreference(Action<BossCdProfilePreferences> update)
+    {
+        if (SelectedProfile is null) return;
+        var preferences = _bossCdPreferenceStore.Get(SelectedProfile.Id);
+        update(preferences);
+        SaveBossCdPreferences(preferences);
+    }
+
+    private void SaveBossCdPreferences(BossCdProfilePreferences preferences)
+    {
+        if (SelectedProfile is null) return;
+        try
+        {
+            _bossCdPreferenceStore.Save(SelectedProfile.Id, preferences);
+            RefreshProfileCd();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Boss CD 排序保存失败：{ex.Message}";
+        }
+    }
+
+    private static List<DungeonRaidMode> SortRaids(IEnumerable<DungeonRaidMode> raids, BossCdProfilePreferences preferences) => raids
+        .OrderByDescending(raid => Contains(preferences.PinnedRaidLabels, raid.Label))
+        .ThenBy(raid => OrderIndex(preferences.RaidOrder, raid.Label))
+        .ToList();
+
+    private static IReadOnlyList<string> GetDefaultRaidLabels(
+        BossCdProfilePreferences preferences,
+        Dictionary<string, Dictionary<string, HashSet<string>>> clearedByRole)
+    {
+        // Legacy allowlists must not suppress newly discovered progress in this profile's active CD.
+        var labels = DungeonCatalog.DefaultViewLabels.Concat(clearedByRole.Values
+            .SelectMany(raids => raids.Where(raid => raid.Value.Count > 0).Select(raid => raid.Key)));
+        return labels.Where(label => !Contains(preferences.HiddenRaidLabels, label))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool Contains(IEnumerable<string> values, string value) =>
+        values.Contains(value, StringComparer.OrdinalIgnoreCase);
+
+    private static int OrderIndex(IReadOnlyList<string> values, string value)
+    {
+        for (var index = 0; index < values.Count; index++)
+        {
+            if (string.Equals(values[index], value, StringComparison.OrdinalIgnoreCase)) return index;
+        }
+        return int.MaxValue;
+    }
+
+    private static void Toggle(List<string> values, string value)
+    {
+        var index = values.FindIndex(item => string.Equals(item, value, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0) values.RemoveAt(index); else values.Add(value);
+    }
+
 
     private static bool RoleHasProgressInRaids(
         LedgerRoleViewModel role,

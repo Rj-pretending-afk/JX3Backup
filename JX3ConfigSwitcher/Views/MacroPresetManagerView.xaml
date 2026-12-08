@@ -107,6 +107,72 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 应用/编辑工作区的文件夹卡：沿用宏库门派卡的图标、门派色与横竖动态布局。 -->
+        <DataTemplate x:Key="MacroWorkspaceFolderTemplate">
+            <Border x:Name="FolderRoot" MinHeight="58" Margin="0,0,5,5" Padding="7" CornerRadius="8"
+                    Background="{StaticResource MacroInsetBrush}"
+                    BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
+                    BorderThickness="1">
+                <Grid>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel.Visibility>
+                            <MultiBinding Converter="{StaticResource CardAspectVisibilityConverter}" ConverterParameter="Portrait">
+                                <Binding ElementName="FolderRoot" Path="ActualWidth"/>
+                                <Binding ElementName="FolderRoot" Path="ActualHeight"/>
+                            </MultiBinding>
+                        </StackPanel.Visibility>
+                        <Border Width="20" Height="20" CornerRadius="6" HorizontalAlignment="Center"
+                                Background="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x1F}"
+                                BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
+                                BorderThickness="1">
+                            <Grid>
+                                <Viewbox Margin="3" Stretch="Uniform">
+                                    <Canvas Width="256" Height="256">
+                                        <Path Data="{Binding IconPathData}" Fill="{Binding ReadableColor}"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="{Binding Glyph}" Foreground="{Binding ReadableColor}" FontSize="11" FontWeight="Bold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding Name}" Foreground="{Binding ReadableColor}" FontWeight="Bold" FontSize="10.5"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Foreground="{DynamicResource MutedBrush}" FontSize="9.5" HorizontalAlignment="Center">
+                            <Run Text="{Binding Count}"/><Run Text=" 宏"/>
+                        </TextBlock>
+                    </StackPanel>
+                    <DockPanel VerticalAlignment="Center">
+                        <DockPanel.Visibility>
+                            <MultiBinding Converter="{StaticResource CardAspectVisibilityConverter}" ConverterParameter="Landscape">
+                                <Binding ElementName="FolderRoot" Path="ActualWidth"/>
+                                <Binding ElementName="FolderRoot" Path="ActualHeight"/>
+                            </MultiBinding>
+                        </DockPanel.Visibility>
+                        <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" FontSize="10"
+                                   VerticalAlignment="Center" Margin="5,0,0,0">
+                            <Run Text="{Binding Count}"/><Run Text=" 宏"/>
+                        </TextBlock>
+                        <Border Width="19" Height="19" CornerRadius="6"
+                                Background="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x1F}"
+                                BorderBrush="{Binding ReadableColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x66}"
+                                BorderThickness="1">
+                            <Grid>
+                                <Viewbox Margin="3" Stretch="Uniform">
+                                    <Canvas Width="256" Height="256">
+                                        <Path Data="{Binding IconPathData}" Fill="{Binding ReadableColor}"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="{Binding Glyph}" Foreground="{Binding ReadableColor}" FontSize="11" FontWeight="Bold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding Name}" Foreground="{Binding ReadableColor}" FontWeight="Bold" FontSize="11"
+                                   VerticalAlignment="Center" Margin="5,0,0,0" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid Margin="0,14,0,0">
@@ -356,6 +422,7 @@
                                                     AllowDrop="True"
                                                     DragEnter="BankItem_DragOver"
                                                     DragOver="BankItem_DragOver"
+                                                    DragLeave="BankItem_DragLeave"
                                                     Drop="BankItem_Drop"
                                                     ContextMenuOpening="BankItem_ContextMenuOpening">
                                                 <Border.ContextMenu>
@@ -523,23 +590,32 @@
                         <ColumnDefinition Width="*" MinWidth="320"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- 左：可拖的宏列表（跟宏库页共用门派/标签筛选） -->
+                    <!-- 左：应用页自己的宏库文件夹与宏选择，不与宏库管理页同步。 -->
                     <Border Style="{StaticResource MacroCard}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                                 <TextBlock Text="宏库" Style="{DynamicResource SectionTitle}"/>
-                                <TextBlock Text="把宏拖到右边角色卡上应用。Ctrl/Shift 可多选一起拖。筛选跟「宏库」页同步。"
+                                <TextBlock Text="先选文件夹，再把宏拖到右边角色卡。Ctrl/Shift 可多选一起拖。"
                                            Style="{DynamicResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <ListBox x:Name="ApplyMacroList" ItemsSource="{Binding FilteredBankItems}"
+                            <ListBox DockPanel.Dock="Top" ItemsSource="{Binding ApplyBankFolders}"
+                                     SelectedItem="{Binding SelectedApplyBankFolder}"
+                                     ItemContainerStyle="{StaticResource MacroCardItem}"
+                                     ItemTemplate="{StaticResource MacroWorkspaceFolderTemplate}"
+                                     BorderThickness="0" Background="Transparent" Margin="0,0,0,10"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" MaxHeight="300">
+                                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            </ListBox>
+                            <ListBox x:Name="ApplyMacroList" ItemsSource="{Binding ApplyBankItems}"
                                      ItemContainerStyle="{StaticResource MacroCardItem}"
                                      SelectionMode="Extended"
                                      BorderThickness="0" Background="Transparent"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      ScrollViewer.CanContentScroll="False">
+                                <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border MinHeight="56" Margin="0,0,0,7" Padding="10" CornerRadius="12" Cursor="Hand"
+                                        <Border Width="154" MinHeight="58" Margin="0,0,7,7" Padding="10" CornerRadius="8" Cursor="Hand"
                                                 Background="{StaticResource MacroInsetBrush}"
                                                 BorderBrush="{Binding SectColor}" BorderThickness="3,1,1,1"
                                                 PreviewMouseLeftButtonDown="ApplyMacroCard_PreviewMouseLeftButtonDown"
@@ -548,14 +624,7 @@
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="13.5"
                                                            Foreground="{Binding SectColor}" TextTrimming="CharacterEllipsis"/>
-                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                    <Border Background="{Binding SectAccentColor, Converter={StaticResource AlphaBrushConverter}, ConverterParameter=0x26}"
-                                                            CornerRadius="6" Padding="6,1">
-                                                        <TextBlock Text="{Binding SectDisplay}" FontSize="10" Foreground="{Binding SectColor}"/>
-                                                    </Border>
-                                                    <TextBlock Text="{Binding CommandPreview}" Foreground="{DynamicResource MutedBrush}"
-                                                               FontFamily="Consolas" FontSize="10.5" Margin="7,1,0,0" TextTrimming="CharacterEllipsis"/>
-                                                </StackPanel>
+                                                <TextBlock Text="{Binding SectDisplay}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -581,6 +650,8 @@
                                                Style="{DynamicResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
+                            <Button DockPanel.Dock="Bottom" Content="回滚最近一次宏应用"
+                                    Command="{Binding RollbackLastMacroApplyCommand}" Margin="0,10,0,0"/>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel>
                                     <ListBox ItemsSource="{Binding MacroSectCards}"
@@ -676,21 +747,30 @@
                     <Border Style="{StaticResource MacroCard}" Margin="0,0,12,0">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                                <TextBlock Text="宏库列表" Style="{DynamicResource SectionTitle}"/>
-                                <TextBlock Text="跟宏库页共用同一个筛选；点选加载到右边编辑。"
+                                <TextBlock Text="宏库文件夹" Style="{DynamicResource SectionTitle}"/>
+                                <TextBlock Text="编辑页独立筛选；选择宏后在右边编辑。"
                                            Style="{DynamicResource MutedText}" Margin="0,4,0,0"/>
                             </StackPanel>
-                            <ListBox ItemsSource="{Binding FilteredBankItems}"
+                            <ListBox DockPanel.Dock="Top" ItemsSource="{Binding EditorBankFolders}"
+                                     SelectedItem="{Binding SelectedEditorBankFolder}"
                                      ItemContainerStyle="{StaticResource MacroCardItem}"
-                                     SelectedItem="{Binding SelectedBankItem}"
+                                     ItemTemplate="{StaticResource MacroWorkspaceFolderTemplate}"
+                                     BorderThickness="0" Background="Transparent" Margin="0,0,0,10"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" MaxHeight="300">
+                                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            </ListBox>
+                            <ListBox ItemsSource="{Binding EditorBankItems}"
+                                     ItemContainerStyle="{StaticResource MacroCardItem}"
+                                     SelectedItem="{Binding SelectedEditorBankItem}"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      ScrollViewer.CanContentScroll="False">
+                                <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Style="{StaticResource MacroTile}" Margin="0,0,0,8">
+                                        <Border Width="142" MinHeight="56" Style="{StaticResource MacroTile}" Margin="0,0,7,7">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{Binding SectColor}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding CommandPreview}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding SectDisplay}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -834,6 +914,7 @@
                             </StackPanel>
                             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                                 <TextBlock Text="{Binding MacroEditorStatus}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <Button Content="新建宏" Command="{Binding BeginNewMacroCommand}" Margin="0,0,8,0"/>
                                 <Button Content="保存到宏库" Command="{Binding SaveBankEditCommand}" Style="{DynamicResource PrimaryButton}"/>
                             </StackPanel>
                         </Grid>

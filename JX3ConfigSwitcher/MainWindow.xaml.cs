@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -29,15 +30,20 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        TraceStartup("MainWindow:begin");
         InitializeComponent();
+        TraceStartup("MainWindow:xaml-ready");
 
         // 备份器视图 + VM，接到壳的 ShellProfileStore（账本/备份共用一套 profile）。
         _backupView = BackupWindowFactory.CreateView(hostApi: new ShellBackupProfileApi(_profileStore)) as BackupView;
+        TraceStartup("MainWindow:backup-view-ready");
         _backupViewModel = _backupView?.DataContext as ViewModels.MainViewModel;
         BackupHost.Content = _backupView;
 
         _ledgerViewModel = new LedgerViewModel(_profileStore, new LedgerRepository(), _backupViewModel);
+        TraceStartup("MainWindow:ledger-vm-ready");
         LedgerHost.Content = new LedgerView { DataContext = _ledgerViewModel };
+        TraceStartup("MainWindow:ledger-view-ready");
 
         if (_backupViewModel is not null)
         {
@@ -54,6 +60,7 @@ public partial class MainWindow : Window
         }
 
         ReloadShellProfiles();
+        TraceStartup("MainWindow:profiles-ready");
 
         if (_backupViewModel is not null)
         {
@@ -72,6 +79,20 @@ public partial class MainWindow : Window
             MaxIcon.Kind = WindowState == WindowState.Maximized
                 ? PackIconKind.WindowRestore
                 : PackIconKind.WindowMaximize;
+        TraceStartup("MainWindow:end");
+    }
+
+    private static void TraceStartup(string message)
+    {
+        try
+        {
+            var directory = Path.Combine(AppContext.BaseDirectory, "data");
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(Path.Combine(directory, "startup-trace.log"), $"{DateTime.Now:O} {message}{Environment.NewLine}");
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>切到「账本」标签时重读一遍角色/CD——刚在账号归属里分配完角色，回账本能立刻刷出来。</summary>
@@ -83,13 +104,13 @@ public partial class MainWindow : Window
         }
 
         if (_backupViewModel is { HasValidGamePath: false }
-            && ModuleTabs.SelectedItem is TabItem { Header: not "设置" })
+            && ModuleTabs.SelectedItem is TabItem { Tag: not "设置" })
         {
             ModuleTabs.SelectedIndex = 5;
             return;
         }
 
-        if (ModuleTabs.SelectedItem is TabItem { Header: "账本" })
+        if (ModuleTabs.SelectedItem is TabItem { Tag: "账本" })
         {
             _ledgerViewModel?.ReloadProfiles((ShellProfileCombo.SelectedItem as ShellProfileRecord)?.Id);
         }

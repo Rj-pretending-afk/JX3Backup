@@ -301,6 +301,7 @@ public sealed partial class HostRoleViewModel : ObservableObject
         EquipmentScore = record.EquipmentScore?.ToString() ?? "-";
         ProfileName = record.ProfileName ?? "未分配";
         IsArchived = record.IsArchived;
+        HasProfileOverride = record.HasProfileOverride;
     }
 
     public string CharacterKey { get; }
@@ -311,6 +312,8 @@ public sealed partial class HostRoleViewModel : ObservableObject
     public string Kungfu { get; }
     public string EquipmentScore { get; }
     public string ProfileName { get; }
+    public bool HasProfileOverride { get; }
+    public string AssignmentModeText => HasProfileOverride ? "角色独立" : "跟随账号";
 
     [ObservableProperty]
     private bool isArchived;

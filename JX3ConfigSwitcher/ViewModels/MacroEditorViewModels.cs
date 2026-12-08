@@ -36,7 +36,7 @@ public sealed partial class MacroEditorEntryViewModel : ObservableObject
     [ObservableProperty]
     private int icon;
 
-    public int CommandLength => Command?.Length ?? 0;
+    public int CommandLength => CountGameCharacters(Command);
 
     public int CommandRemainingLength => Math.Max(0, CommandMaxLength - CommandLength);
 
@@ -45,6 +45,18 @@ public sealed partial class MacroEditorEntryViewModel : ObservableObject
         : $"{CommandLength} / {CommandMaxLength} （超出 {CommandLength - CommandMaxLength} 字）";
 
     public bool IsCommandOverLimit => CommandLength > CommandMaxLength;
+
+    public static int CountGameCharacters(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return 0;
+        var length = 0;
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (value[index] == '\r' && index + 1 < value.Length && value[index + 1] == '\n') index++;
+            length++;
+        }
+        return length;
+    }
 
     public GameMacroEntry ToEntry(int index) =>
         new(index, Name.Trim(), Description.Trim(), Command.Trim(), Icon, RawEntry);
@@ -107,6 +119,27 @@ public sealed class MacroBankItemViewModel
     }
 
     public string UpdatedText => Item.UpdatedAt.ToString("MM-dd HH:mm");
+}
+
+public enum MacroBankFolderKind
+{
+    All,
+    General,
+    Sect
+}
+
+/// <summary>应用页/编辑页左栏的宏库文件夹。两页各自保存选中项，不与宏库管理页同步。</summary>
+public sealed record MacroBankFolderViewModel(
+    MacroBankFolderKind Kind,
+    string Name,
+    string? SectName,
+    string Color,
+    int Count)
+{
+    public bool HasSectIcon => Kind == MacroBankFolderKind.Sect;
+    public string IconPathData => HasSectIcon ? Services.SectIconStore.GetPathData(SectName ?? Name) : string.Empty;
+    public string Glyph => Kind == MacroBankFolderKind.All ? "全" : Kind == MacroBankFolderKind.General ? "通" : string.Empty;
+    public string ReadableColor => Services.SectColorScheme.Readable(Color);
 }
 
 /// <summary>编辑器里"门派归属"下拉的一项：FamilyName 为 null 表示通用。</summary>

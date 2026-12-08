@@ -8,16 +8,23 @@
          - 其余中性/文字/语义/宏块色为固定值
          ============================================================ -->
 
-    <!-- 门派强调色（运行时替换；默认使用暖橙 #CC785C，见 AccentTheme.DefaultAccent） -->
-    <SolidColorBrush x:Key="AccentBrush" Color="#CC785C" />
+    <!-- 门派强调色（运行时替换；默认衍天宗 #7A5BD0） -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#7A5BD0" />
     <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="PrimaryHueMidBrush" Color="#CC785C" />
+    <SolidColorBrush x:Key="PrimaryHueMidBrush" Color="#7A5BD0" />
 
     <!-- 半透明门派底色 wash（base 上叠 accent；运行时重算，下面是默认门派的预算值） -->
-    <SolidColorBrush x:Key="SurfaceShellBrush" Color="#372E2A" />
-    <SolidColorBrush x:Key="SurfaceRailBrush"  Color="#2F2724" />
-    <SolidColorBrush x:Key="SurfaceCardBrush"  Color="#3B3531" />
-    <SolidColorBrush x:Key="SurfaceGrooveBrush" Color="#322824" />
+    <SolidColorBrush x:Key="SurfaceShellBrush" Color="#2E2B35" />
+    <SolidColorBrush x:Key="SurfaceRailBrush"  Color="#28252E" />
+    <SolidColorBrush x:Key="SurfaceCardBrush"  Color="#35313A" />
+    <SolidColorBrush x:Key="SurfaceGrooveBrush" Color="#29252F" />
+    <!-- 凹槽块悬停浮起用；运行时由 AccentTheme.Apply 按门派色重算 -->
+    <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#3C3846" />
+
+    <!-- 账本收支语义色（本产品约定：收入红、支出绿，与常见财务软件相反，不随门派变）。
+         全站一律引用这两个键，不要再写 IndianRed / MediumSeaGreen 之类的硬编码色名。 -->
+    <SolidColorBrush x:Key="IncomeBrush" Color="#E06B62" />
+    <SolidColorBrush x:Key="ExpenseBrush" Color="#7FB685" />
 
     <!-- 备份器/截图管理复用的资源别名；顶层截图模块也走主壳主题。 -->
     <SolidColorBrush x:Key="AppBackground" Color="#372E2A" />
@@ -27,7 +34,7 @@
     <SolidColorBrush x:Key="InputHoverBrush" Color="#D63C3733" />
     <SolidColorBrush x:Key="LineBrush" Color="#665D52" />
     <SolidColorBrush x:Key="LineStrongBrush" Color="#847A6C" />
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#80CC785C" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#807A5BD0" />
     <SolidColorBrush x:Key="DangerSoftBrush" Color="#4A2B1D20" />
     <SolidColorBrush x:Key="ButtonSecondaryBrush" Color="#3B3531" />
     <SolidColorBrush x:Key="TextBrush" Color="#ECECEC" />
@@ -230,9 +237,9 @@
         </Setter>
     </Style>
 
-    <!-- 字体（系统替代：拉丁/数字 Segoe UI，中文 Microsoft YaHei UI） -->
-    <FontFamily x:Key="DisplayFont">Segoe UI, Microsoft YaHei UI</FontFamily>
-    <FontFamily x:Key="BodyFont">Microsoft YaHei UI, Segoe UI</FontFamily>
+    <!-- 设计稿字体；缺字或资源加载失败时回退微软雅黑。 -->
+    <FontFamily x:Key="DisplayFont">pack://application:,,,/Assets/Fonts/#Noto Sans SC + Nowar Sans GB180, Microsoft YaHei UI</FontFamily>
+    <FontFamily x:Key="BodyFont">pack://application:,,,/Assets/Fonts/#Noto Sans SC + Nowar Sans GB180, Microsoft YaHei UI</FontFamily>
     <FontFamily x:Key="MonoFont">Consolas, Microsoft YaHei UI</FontFamily>
 
     <!-- ============================================================

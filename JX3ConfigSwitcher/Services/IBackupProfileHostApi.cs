@@ -25,6 +25,10 @@ public interface IBackupProfileHostApi
 
     void AssignAccountToProfile(string account, string? profileName);
 
+    void AssignRolesToProfile(IReadOnlyList<string> characterKeys, string? profileName);
+
+    void ResetRolesToAccount(IReadOnlyList<string> characterKeys);
+
     void SetRoleArchived(string characterKey, bool isArchived);
 
     void DeleteRole(string characterKey);
@@ -45,7 +49,8 @@ public sealed record BackupHostRoleRecord(
     string? Kungfu,
     int? EquipmentScore,
     string? ProfileName,
-    bool IsArchived);
+    bool IsArchived,
+    bool HasProfileOverride);
 
 public sealed class DialogBackupProfileHostApi : IBackupProfileHostApi
 {
@@ -88,6 +93,14 @@ public sealed class DialogBackupProfileHostApi : IBackupProfileHostApi
     }
 
     public void AssignAccountToProfile(string account, string? profileName)
+    {
+    }
+
+    public void AssignRolesToProfile(IReadOnlyList<string> characterKeys, string? profileName)
+    {
+    }
+
+    public void ResetRolesToAccount(IReadOnlyList<string> characterKeys)
     {
     }
 

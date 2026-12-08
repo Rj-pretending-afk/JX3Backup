@@ -33,8 +33,8 @@
                     <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,20,0">
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                                <TextBlock Text="账号归属" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="归属按账号设置。账号内新扫描出的角色会自动跟随这个 Profile。"
+                                <TextBlock Text="角色归属" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="账号归属是新角色的默认值；角色归属可单独覆盖。"
                                            Margin="0,4,0,0"
                                            FontSize="12"
                                            Style="{StaticResource MutedText}"/>
@@ -49,6 +49,9 @@
                                         Command="{Binding AssignSelectedAccountCommand}"
                                         Style="{StaticResource PrimaryButton}"
                                         Margin="0,10,0,0"/>
+                                <Button Content="保存所选角色"
+                                        Command="{Binding AssignSelectedRolesCommand}"
+                                        Margin="0,8,0,0"/>
                             </StackPanel>
 
                             <!-- 账号动态摆放：WrapPanel + 卡片按内容宽度自适应，一行能塞下几个就塞几个
@@ -134,21 +137,33 @@
                                 </StackPanel>
                             </DockPanel>
 
-                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                                <Button Content="{Binding SelectedHostRole.ArchiveActionText, FallbackValue=归档}"
-                                        Command="{Binding ToggleArchiveHostRoleCommand}"
-                                        CommandParameter="{Binding SelectedHostRole}"
-                                        Margin="0,0,10,0"/>
-                                <Button Content="删除角色"
-                                        Command="{Binding DeleteHostRoleCommand}"
-                                        CommandParameter="{Binding SelectedHostRole}"
-                                        Style="{StaticResource DangerButton}"/>
-                            </StackPanel>
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                <TextBlock Text="{Binding SelectedHostRoleSummary}"
+                                           VerticalAlignment="Center"
+                                           Style="{StaticResource MutedText}"/>
+                                <WrapPanel HorizontalAlignment="Right">
+                                    <Button Content="归档选中" Command="{Binding ArchiveSelectedHostRolesCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="恢复选中" Command="{Binding RestoreSelectedHostRolesCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="删除当前角色"
+                                            Command="{Binding DeleteHostRoleCommand}"
+                                            CommandParameter="{Binding SelectedHostRole}"
+                                            Style="{StaticResource DangerButton}"/>
+                                </WrapPanel>
+                            </DockPanel>
 
-                            <DataGrid ItemsSource="{Binding HostRoles}"
+                            <DataGrid x:Name="HostRolesGrid"
+                                      ItemsSource="{Binding HostRoles}"
                                       SelectedItem="{Binding SelectedHostRole}"
+                                      SelectionMode="Extended"
+                                      SelectionUnit="FullRow"
+                                      SelectionChanged="HostRolesGrid_SelectionChanged"
+                                      PreviewMouseRightButtonDown="HostRolesGrid_PreviewMouseRightButtonDown"
+                                      ContextMenuOpening="HostRolesGrid_ContextMenuOpening"
                                       AutoGenerateColumns="False"
                                       IsReadOnly="True">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu/>
+                                </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="账号" Binding="{Binding Account}" Width="130"/>
                                     <DataGridTextColumn Header="区服" Binding="{Binding Server}" Width="160"/>
@@ -157,6 +172,7 @@
                                     <DataGridTextColumn Header="心法" Binding="{Binding Kungfu}" Width="120"/>
                                     <DataGridTextColumn Header="装分" Binding="{Binding EquipmentScore}" Width="80"/>
                                     <DataGridTextColumn Header="归属" Binding="{Binding ProfileName}" Width="120"/>
+                                    <DataGridTextColumn Header="归属方式" Binding="{Binding AssignmentModeText}" Width="100"/>
                                     <DataGridCheckBoxColumn Header="归档" Binding="{Binding IsArchived}" Width="70"/>
                                 </DataGrid.Columns>
                             </DataGrid>

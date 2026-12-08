@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using JX3ConfigSwitcher.Services;
 using Microsoft.Data.Sqlite;
 
 namespace JX3ConfigSwitcher.Ledger;
@@ -10,6 +12,7 @@ namespace JX3ConfigSwitcher.Ledger;
 public sealed class LedgerRepository
 {
     private readonly string _databasePath;
+    private static readonly JsonSerializerOptions JsonOptions = new();
 
     public LedgerRepository(string? baseDirectory = null)
     {
@@ -47,6 +50,96 @@ public sealed class LedgerRepository
         command.ExecuteNonQuery();
     }
 
+    public IReadOnlyList<PendingLedgerCandidateRecord> GetPendingCandidates(long profileId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT record_json, raid_name, income_gold, expense_gold, special_drop
+            FROM pending_ledger_candidates
+            WHERE profile_id = $profileId
+            ORDER BY updated_at DESC;
+            """;
+        command.Parameters.AddWithValue("$profileId", profileId);
+        using var reader = command.ExecuteReader();
+        var result = new List<PendingLedgerCandidateRecord>();
+        while (reader.Read())
+        {
+            try
+            {
+                var record = JsonSerializer.Deserialize<MingYiGkpLedgerRecord>(reader.GetString(0), JsonOptions);
+                if (record is null) continue;
+                result.Add(new PendingLedgerCandidateRecord(profileId, record, reader.GetString(1),
+                    Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture),
+                    Convert.ToDecimal(reader.GetValue(3), CultureInfo.InvariantCulture), reader.GetString(4)));
+            }
+            catch (JsonException)
+            {
+                // Ignore one damaged draft instead of blocking the ledger page.
+            }
+        }
+        return result;
+    }
+
+    public void UpsertPendingCandidate(PendingLedgerCandidateRecord candidate)
+    {
+        using var connection = Open();
+        InsertPendingCandidate(connection, candidate);
+    }
+
+    public void DeletePendingCandidate(long profileId, string sourceId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM pending_ledger_candidates WHERE profile_id = $profileId AND source_id = $sourceId;";
+        command.Parameters.AddWithValue("$profileId", profileId);
+        command.Parameters.AddWithValue("$sourceId", sourceId);
+        command.ExecuteNonQuery();
+    }
+
+    public void ReplacePendingCandidates(long profileId, IReadOnlyList<PendingLedgerCandidateRecord> candidates)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = transaction;
+            delete.CommandText = "DELETE FROM pending_ledger_candidates WHERE profile_id = $profileId;";
+            delete.Parameters.AddWithValue("$profileId", profileId);
+            delete.ExecuteNonQuery();
+        }
+        foreach (var candidate in candidates) InsertPendingCandidate(connection, candidate, transaction);
+        transaction.Commit();
+    }
+
+    private static void InsertPendingCandidate(SqliteConnection connection, PendingLedgerCandidateRecord candidate,
+        SqliteTransaction? transaction = null)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO pending_ledger_candidates(
+                profile_id, source_id, record_json, raid_name, income_gold, expense_gold, special_drop, updated_at)
+            VALUES($profileId, $sourceId, $recordJson, $raidName, $income, $expense, $specialDrop, $updatedAt)
+            ON CONFLICT(profile_id, source_id) DO UPDATE SET
+                record_json = excluded.record_json,
+                raid_name = excluded.raid_name,
+                income_gold = excluded.income_gold,
+                expense_gold = excluded.expense_gold,
+                special_drop = excluded.special_drop,
+                updated_at = excluded.updated_at;
+            """;
+        command.Parameters.AddWithValue("$profileId", candidate.ProfileId);
+        command.Parameters.AddWithValue("$sourceId", candidate.Record.SourceId);
+        command.Parameters.AddWithValue("$recordJson", JsonSerializer.Serialize(candidate.Record, JsonOptions));
+        command.Parameters.AddWithValue("$raidName", candidate.RaidName);
+        command.Parameters.AddWithValue("$income", candidate.IncomeGold);
+        command.Parameters.AddWithValue("$expense", candidate.ExpenseGold);
+        command.Parameters.AddWithValue("$specialDrop", candidate.SpecialDrop ?? string.Empty);
+        command.Parameters.AddWithValue("$updatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
+    }
+
     public void ReplaceProfileEntries(long profileId, IReadOnlyList<LedgerEntryRecord> entries)
     {
         using var connection = Open();
@@ -79,7 +172,7 @@ public sealed class LedgerRepository
             """;
         command.Parameters.AddWithValue("$date", entry.Date.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$gameplay", entry.Gameplay);
-        command.Parameters.AddWithValue("$raid", entry.RaidName);
+        command.Parameters.AddWithValue("$raid", LedgerRaidName.Normalize(entry.RaidName));
         command.Parameters.AddWithValue("$boss", entry.BossName);
         command.Parameters.AddWithValue("$key", entry.CharacterKey);
         command.Parameters.AddWithValue("$characterName", entry.CharacterName);
@@ -165,6 +258,24 @@ public sealed class LedgerRepository
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "INSERT OR IGNORE INTO ignored_ledger_sources(profile_id, source_id) VALUES($profileId, $sourceId);";
+            command.Parameters.AddWithValue("$profileId", profileId);
+            command.Parameters.AddWithValue("$sourceId", sourceId);
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public void RestoreIgnoredSources(long profileId, IEnumerable<string> sourceIds)
+    {
+        var ids = sourceIds.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (ids.Count == 0) return;
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var sourceId in ids)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM ignored_ledger_sources WHERE profile_id = $profileId AND source_id = $sourceId;";
             command.Parameters.AddWithValue("$profileId", profileId);
             command.Parameters.AddWithValue("$sourceId", sourceId);
             command.ExecuteNonQuery();
@@ -275,7 +386,7 @@ public sealed class LedgerRepository
         command.Parameters.AddWithValue("$incomeGold", Math.Max(0, incomeGold));
         command.Parameters.AddWithValue("$expenseGold", Math.Max(0, expenseGold));
         command.Parameters.AddWithValue("$marker", $"聊天结算扫描：{sourceId}");
-        command.Parameters.AddWithValue("$incomeSource", sourceId.Contains(":chat-money:", StringComparison.Ordinal) ? "其他" : "工资");
+        command.Parameters.AddWithValue("$incomeSource", sourceId.Contains(":chat-money:", StringComparison.Ordinal) ? "其他收入" : "副本收入");
         command.Parameters.AddWithValue("$scanSource", "聊天");
         return command.ExecuteNonQuery();
     }
@@ -347,7 +458,7 @@ public sealed class LedgerRepository
 
     public BossLockoutRecord MarkBossCleared(string characterKey, string raidName, string bossName, DateTime clearedAt)
     {
-        var resetAt = RaidBossCatalog.GetWeeklyReset(clearedAt);
+        var resetAt = RaidBossCatalog.GetNextReset(clearedAt, raidName);
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -376,14 +487,16 @@ public sealed class LedgerRepository
             ? """
               SELECT id, character_key, raid_name, boss_name, cleared_at, reset_at
               FROM boss_lockouts
+              WHERE reset_at > $now
               ORDER BY reset_at, raid_name, boss_name;
               """
             : """
               SELECT id, character_key, raid_name, boss_name, cleared_at, reset_at
               FROM boss_lockouts
-              WHERE character_key = $key
+              WHERE character_key = $key AND reset_at > $now
               ORDER BY reset_at, raid_name, boss_name;
               """;
+        command.Parameters.AddWithValue("$now", DateTime.Now.ToString("O", CultureInfo.InvariantCulture));
         if (!string.IsNullOrWhiteSpace(characterKey))
         {
             command.Parameters.AddWithValue("$key", characterKey);
@@ -471,6 +584,18 @@ public sealed class LedgerRepository
                 source_id TEXT NOT NULL,
                 PRIMARY KEY(profile_id, source_id)
             );
+
+            CREATE TABLE IF NOT EXISTS pending_ledger_candidates (
+                profile_id INTEGER NOT NULL,
+                source_id TEXT NOT NULL,
+                record_json TEXT NOT NULL,
+                raid_name TEXT NOT NULL,
+                income_gold REAL NOT NULL,
+                expense_gold REAL NOT NULL,
+                special_drop TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(profile_id, source_id)
+            );
             """;
         command.ExecuteNonQuery();
         EnsureColumn(connection, "ledger_entries", "drop_count", "INTEGER NOT NULL DEFAULT 0");
@@ -489,7 +614,7 @@ public sealed class LedgerRepository
             UPDATE ledger_entries
             SET income_source = CASE
                     WHEN instr(note, ':chat-money:') > 0 THEN '其他'
-                    WHEN instr(note, ':chat:') > 0 THEN '工资'
+                    WHEN instr(note, ':chat:') > 0 THEN '副本收入'
                     ELSE '其他'
                 END
             WHERE entry_type = 'Income' AND income_source = '';
